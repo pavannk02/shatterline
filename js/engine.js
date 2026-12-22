@@ -26,6 +26,9 @@
   const PLAYER_RADIUS = 13;
   const WALL_PAD = 18;
   const FEVER_COMBO = 10;
+  const DASH_COOLDOWN_BASE = 0.2;
+  const FOCUS_REGEN_RATE = 0.78;
+  const BASE_DASH_SPEED = 2150;
   const MAX_PARTICLES = 220;
   const MAX_RIBBONS = 140;
   const MAX_SCARS = 40;
@@ -1797,9 +1800,9 @@
       // Refund cooldown & focus on ANY hit/parry — otherwise short vulnerability cooldown
       if (p.dashTotalHits > 0 || p.dashTotalParries > 0) {
         p.dashCooldown = 0;
-        p.focus = clamp(p.focus + 0.55, 0, 1);
+        p.focus = clamp(p.focus + 0.68, 0, 1);
       } else {
-        p.dashCooldown = 0.36 * this.mods.dashCooldownMul;
+        p.dashCooldown = DASH_COOLDOWN_BASE * this.mods.dashCooldownMul;
       }
 
       // Multikill celebration!
@@ -1808,7 +1811,7 @@
         const label = p.dashTotalHits >= 6 ? `×${p.dashTotalHits} GODLIKE!` : `×${p.dashTotalHits} ${labels[p.dashTotalHits]}`;
         this._spawnCallout(p.x, p.y - 42, label, this.palette.secondary, p.dashTotalHits >= 4 ? 1.45 : 1.2);
         this.sound.playMultikillChord(p.dashTotalHits);
-        this.hitstop = Math.max(this.hitstop, p.dashTotalHits >= 4 ? 0.068 : 0.045);
+        this.hitstop = Math.max(this.hitstop, p.dashTotalHits >= 4 ? 0.052 : 0.036);
         this.zoomPunch = Math.max(this.zoomPunch, Math.min(0.055, 0.015 * p.dashTotalHits));
         this._addShake(8 + p.dashTotalHits * 2.4);
         this._spawnShockwave(p.x, p.y, 120 + p.dashTotalHits * 24, this.palette.secondary, 0.42);
@@ -2433,7 +2436,7 @@
           this._attemptDash(false);
         }
       } else if (!this.player.dashing) {
-        this.player.focus = Math.min(1, this.player.focus + realDt * 0.52 * this.mods.focusRegenMul);
+        this.player.focus = Math.min(1, this.player.focus + realDt * FOCUS_REGEN_RATE * this.mods.focusRegenMul);
       }
 
       const targetScale = aiming ? 0.18 : 1.0;
@@ -4030,7 +4033,7 @@
 
       // Diegetic Dash Cooldown Ring
       if (p.dashCooldown > 0 && !p.dashing) {
-        const cdPct = 1 - clamp(p.dashCooldown / (0.36 * this.mods.dashCooldownMul), 0, 1);
+        const cdPct = 1 - clamp(p.dashCooldown / (DASH_COOLDOWN_BASE * this.mods.dashCooldownMul), 0, 1);
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
         ctx.lineWidth = 2;
         ctx.beginPath();
