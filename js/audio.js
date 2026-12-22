@@ -11,6 +11,8 @@
 
   // Dark synthwave bass root progression (Hz)
   const BASS_ROOTS = [65.41, 65.41, 77.78, 58.27]; // C2, C2, Eb2, Bb1
+  // Crisp minor/pentatonic arpeggio notes for Overdrive (x25+)
+  const ARP_PATTERN = [261.63, 311.13, 392.0, 523.25, 392.0, 311.13, 466.16, 392.0];
 
   class SoundEngine {
     constructor(muted) {
@@ -20,6 +22,7 @@
       this.compressor = null;
       this.noiseBuffer = null;
       this.muted = Boolean(muted);
+      this.adSuspended = false;
       this.unlocked = false;
       this.beatAccum = 0;
       this.beatStep = 0;
@@ -28,7 +31,7 @@
 
     unlock() {
       if (this.unlocked) {
-        if (this.ctx && this.ctx.state === 'suspended') {
+        if (this.ctx && this.ctx.state === 'suspended' && !this.adSuspended) {
           this.ctx.resume().catch(() => {});
         }
         return;
@@ -51,7 +54,7 @@
         this.filter.Q.value = 1.2;
 
         this.master = this.ctx.createGain();
-        this.master.gain.value = this.muted ? 0 : 0.62;
+        this.master.gain.value = (this.muted || this.adSuspended) ? 0 : 0.62;
 
         this.filter.connect(this.compressor);
         this.compressor.connect(this.master);
@@ -65,7 +68,7 @@
           data[i] = Math.random() * 2 - 1;
         }
 
-        if (this.ctx.state === 'suspended') {
+        if (this.ctx.state === 'suspended' && !this.adSuspended) {
           this.ctx.resume().catch(() => {});
         }
         this.unlocked = true;
@@ -76,10 +79,25 @@
 
     setMuted(muted) {
       this.muted = Boolean(muted);
+      this._syncMasterGain();
+    }
+
+    setAdSuspended(suspended) {
+      this.adSuspended = Boolean(suspended);
+      this._syncMasterGain();
+      if (!this.ctx) return;
+      if (this.adSuspended && this.ctx.state === 'running') {
+        this.ctx.suspend().catch(() => {});
+      } else if (!this.adSuspended && this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+    }
+
+    _syncMasterGain() {
       if (this.master && this.ctx) {
         const now = this.ctx.currentTime;
         this.master.gain.cancelScheduledValues(now);
-        this.master.gain.setTargetAtTime(this.muted ? 0 : 0.62, now, 0.03);
+        this.master.gain.setTargetAtTime((this.muted || this.adSuspended) ? 0 : 0.62, now, 0.03);
       }
     }
 
@@ -92,16 +110,17 @@
     }
 
     _ready() {
-      return this.unlocked && this.ctx && !this.muted && this.ctx.state === 'running';
+      return this.unlocked && this.ctx && !this.muted && !this.adSuspended && this.ctx.state === 'running';
     }
 
-    // Reactive subtle 124 BPM fever pulse driven by game loop
+    // Reactive subtle 124 BPM fever/overdrive pulse driven by game loop
     tickPulse(dt, combo, active) {
       if (!this._ready() || !active || combo < 3) {
         this.beatAccum = 0;
         return;
       }
-      const stepDuration = 60 / 124 / 2; // eighth-note pulse
+      const bpm = combo >= 45 ? 136 : combo >= 25 ? 130 : 124;
+      const stepDuration = 60 / bpm / 2; // eighth-note pulse
       this.beatAccum += dt;
       if (this.beatAccum < stepDuration) return;
       this.beatAccum -= stepDuration;
@@ -116,9 +135,9 @@
         const osc = this.ctx.createOscillator();
         const g = this.ctx.createGain();
         osc.type = 'sine';
-        osc.frequency.setValueAtTime(118, now);
+        osc.frequency.setValueAtTime(combo >= 25 ? 128 : 118, now);
         osc.frequency.exponentialRampToValueAtTime(38, now + 0.11);
-        g.gain.setValueAtTime(0.095 * duck, now);
+        g.gain.setValueAtTime((combo >= 25 ? 0.115 : 0.095) * duck, now);
         g.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
         osc.connect(g);
         g.connect(this.filter);
@@ -132,16 +151,33 @@
         const g = this.ctx.createGain();
         osc.type = 'sawtooth';
         osc.frequency.setValueAtTime(BASS_ROOTS[bar], now);
-        g.gain.setValueAtTime(0.032 * duck, now);
+        g.gain.setValueAtTime((combo >= 25 ? 0.042 : 0.032) * duck, now);
         g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
         const lp = this.ctx.createBiquadFilter();
         lp.type = 'lowpass';
-        lp.frequency.value = 340 + Math.min(combo, 35) * 14;
+        lp.frequency.value = 340 + Math.min(combo, 45) * 16;
         osc.connect(lp);
         lp.connect(g);
         g.connect(this.filter);
         osc.start(now);
         osc.stop(now + 0.17);
+      }
+
+      // Crystalline overdrive arpeggio at combo >= 25
+      if (combo >= 25) {
+        const noteIdx = step % ARP_PATTERN.length;
+        const mult = combo >= 45 ? 2 : 1;
+        const freq = ARP_PATTERN[noteIdx] * (BASS_ROOTS[bar] / 65.41) * mult;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now);
+        g.gain.setValueAtTime(0.036 * duck, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        osc.connect(g);
+        g.connect(this.filter);
+        osc.start(now);
+        osc.stop(now + 0.15);
       }
 
       // Crisp hi-hat tick
@@ -262,15 +298,16 @@
       });
     }
 
-    playBank() {
+    playBank(bounceIndex = 1) {
       if (!this._ready()) return;
       const now = this.ctx.currentTime;
+      const pitchMult = 1 + Math.min(3, Math.max(0, bounceIndex - 1)) * 0.24;
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(1480, now);
-      osc.frequency.exponentialRampToValueAtTime(980, now + 0.14);
-      g.gain.setValueAtTime(0.17, now);
+      osc.frequency.setValueAtTime(1420 * pitchMult, now);
+      osc.frequency.exponentialRampToValueAtTime(980 * pitchMult, now + 0.14);
+      g.gain.setValueAtTime(0.18, now);
       g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
       osc.connect(g);
       g.connect(this.filter);
@@ -478,6 +515,128 @@
         g.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
         osc.connect(lp);
         lp.connect(g);
+        g.connect(this.compressor);
+        osc.start(t);
+        osc.stop(t + 0.4);
+      });
+    }
+
+    playGraze() {
+      if (!this._ready()) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(2200, now);
+      osc.frequency.exponentialRampToValueAtTime(3200, now + 0.05);
+      g.gain.setValueAtTime(0.075, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+      osc.connect(g);
+      g.connect(this.filter);
+      osc.start(now);
+      osc.stop(now + 0.07);
+    }
+
+    playVolatileBlast() {
+      if (!this._ready()) return;
+      const now = this.ctx.currentTime;
+
+      const sub = this.ctx.createOscillator();
+      const sg = this.ctx.createGain();
+      sub.type = 'sawtooth';
+      sub.frequency.setValueAtTime(145, now);
+      sub.frequency.exponentialRampToValueAtTime(32, now + 0.36);
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(620, now);
+      lp.frequency.exponentialRampToValueAtTime(120, now + 0.36);
+      sg.gain.setValueAtTime(0.28, now);
+      sg.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+      sub.connect(lp);
+      lp.connect(sg);
+      sg.connect(this.compressor);
+      sub.start(now);
+      sub.stop(now + 0.4);
+
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1100, now);
+      bp.frequency.exponentialRampToValueAtTime(240, now + 0.3);
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(0.24, now);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+      src.connect(bp);
+      bp.connect(ng);
+      ng.connect(this.compressor);
+      src.start(now, 0, 0.33);
+    }
+
+    playPrismShatter() {
+      if (!this._ready()) return;
+      const now = this.ctx.currentTime;
+      [1046.5, 1318.51, 1567.98, 2093.0, 2637.02].forEach((f, i) => {
+        const t = now + i * 0.028;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = i % 2 === 0 ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(f, t);
+        g.gain.setValueAtTime(0.11, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+        osc.connect(g);
+        g.connect(this.compressor);
+        osc.start(t);
+        osc.stop(t + 0.44);
+      });
+    }
+
+    playMissionComplete() {
+      if (!this._ready()) return;
+      const now = this.ctx.currentTime;
+      [659.25, 783.99, 1046.5, 1318.51].forEach((f, i) => {
+        const t = now + i * 0.055;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(f, t);
+        g.gain.setValueAtTime(0.11, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+        osc.connect(g);
+        g.connect(this.compressor);
+        osc.start(t);
+        osc.stop(t + 0.34);
+      });
+    }
+
+    playCountdownTick(urgent = false) {
+      if (!this._ready()) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(urgent ? 980 : 660, now);
+      g.gain.setValueAtTime(urgent ? 0.09 : 0.055, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+      osc.connect(g);
+      g.connect(this.compressor);
+      osc.start(now);
+      osc.stop(now + 0.065);
+    }
+
+    playRevive() {
+      if (!this._ready()) return;
+      const now = this.ctx.currentTime;
+      [261.63, 392.0, 523.25, 659.25, 1046.5].forEach((f, i) => {
+        const t = now + i * 0.06;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(f, t);
+        osc.frequency.exponentialRampToValueAtTime(f * 1.12, t + 0.25);
+        g.gain.setValueAtTime(0.14, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
+        osc.connect(g);
         g.connect(this.compressor);
         osc.start(t);
         osc.stop(t + 0.4);

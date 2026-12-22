@@ -4,7 +4,16 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>SHATTERLINE — Kinetic Dash Arcade</title>
-  <meta name="description" content="A hyper-responsive kinetic dash-slash arcade game. Slow time, line up wall-bank ricochets, parry plasma orbs, and shatter everything in a single chain." />
+  <meta name="description" content="A hyper-responsive kinetic dash-slash arcade game. Slow time, line up wall-bank ricochets, parry plasma orbs, detonate volatile cells, and chase endless chains." />
+  <meta name="theme-color" content="#060911" />
+  <meta property="og:title" content="SHATTER//LINE — Kinetic Dash Arcade" />
+  <meta property="og:description" content="Hold to bend time. Release to slice through everything. Bank off walls, parry orbs, chase the chain." />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="SHATTER//LINE — Kinetic Dash Arcade" />
+  <meta name="twitter:description" content="Hold to bend time, line up wall-bank ricochets, and shatter chains in a single dash." />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23060911'/%3E%3Cpath d='M50 14L14 50' stroke='%2322d3ee' stroke-width='6' stroke-linecap='round'/%3E%3Cpolygon points='46,18 28,26 34,32 40,38' fill='%23e8fbff' stroke='%23ffd166' stroke-width='2'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
@@ -15,7 +24,7 @@
     <!-- Full-viewport interactive game canvas -->
     <canvas id="gameCanvas" aria-label="Shatterline game arena"></canvas>
 
-    <!-- Subtle decorative vignette & fever edge overlay -->
+    <!-- Subtle decorative vignette & fever/overdrive edge overlay -->
     <div id="feverEdge" class="fever-edge" aria-hidden="true"></div>
     <div id="damageFlash" class="damage-flash" aria-hidden="true"></div>
 
@@ -23,7 +32,10 @@
     <header id="hud" class="hud hidden" aria-live="polite">
       <div class="hud-left">
         <div class="hud-stat score-block">
-          <span class="hud-label">SCORE</span>
+          <div class="score-label-row">
+            <span class="hud-label">SCORE</span>
+            <span id="hudPace" class="pace-badge mono hidden">0% BEST</span>
+          </div>
           <span id="hudScore" class="hud-value mono">0</span>
         </div>
         <div id="hudComboWrap" class="combo-pill hidden">
@@ -47,7 +59,7 @@
         </div>
         <div id="hudBossBarWrap" class="boss-bar-wrap hidden">
           <div class="boss-meta">
-            <span class="boss-name">PRISM WARDEN</span>
+            <span id="hudBossName" class="boss-name">PRISM WARDEN</span>
             <span id="hudBossHpText" class="mono">100%</span>
           </div>
           <div class="boss-bar-track">
@@ -61,22 +73,26 @@
           <span class="hud-label">BEST</span>
           <span id="hudBest" class="hud-value-sm mono">0</span>
         </div>
+        <div class="hud-stat shards-block">
+          <span class="hud-label">SHARDS</span>
+          <span class="hud-value-sm mono shard-accent"><span id="hudShards">0</span> ◆</span>
+        </div>
         <div id="hudShields" class="shields-row" aria-label="Integrity shields"></div>
         <div class="hud-actions">
           <button id="btnMute" class="icon-btn" type="button" title="Toggle Audio (M)" aria-label="Toggle audio">
-            <svg id="iconSoundOn" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg id="iconSoundOn" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
               <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
               <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
             </svg>
-            <svg id="iconSoundOff" class="hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg id="iconSoundOff" class="hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
               <line x1="23" y1="9" x2="17" y2="15"></line>
               <line x1="17" y1="9" x2="23" y2="15"></line>
             </svg>
           </button>
           <button id="btnPause" class="icon-btn" type="button" title="Pause (Esc / P)" aria-label="Pause game">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
               <line x1="8" y1="5" x2="8" y2="19"></line>
               <line x1="16" y1="5" x2="16" y2="19"></line>
             </svg>
@@ -85,7 +101,7 @@
       </div>
     </header>
 
-    <!-- Bottom floating HUD badges (Nova button + compact key hints) -->
+    <!-- Bottom floating HUD badges -->
     <div id="hudBottom" class="hud-bottom hidden">
       <div class="hint-chip desktop-only">
         <span class="kbd">HOLD</span> AIM
@@ -121,33 +137,48 @@
           Hold to bend time. Release to slice through everything. Bank off walls, parry orbs, chase the chain.
         </p>
 
-        <!-- Mode Selector -->
-        <div class="mode-switch" role="tablist" aria-label="Game mode">
+        <!-- 3-Way Mode Selector -->
+        <div class="mode-switch three-col" role="tablist" aria-label="Game mode">
           <button id="modeArcade" class="mode-btn active" type="button" data-mode="arcade" role="tab" aria-selected="true">
             <span class="mode-name">ARCADE</span>
-            <span class="mode-desc">Waves · Upgrades · Bosses</span>
+            <span class="mode-desc">Waves · Bosses</span>
           </button>
           <button id="modeFrenzy" class="mode-btn" type="button" data-mode="frenzy" role="tab" aria-selected="false">
             <span class="mode-name">FRENZY 60</span>
-            <span class="mode-desc">Nonstop Score Rush</span>
+            <span class="mode-desc">Score Rush</span>
+          </button>
+          <button id="modeDaily" class="mode-btn" type="button" data-mode="daily" role="tab" aria-selected="false">
+            <span class="mode-name">DAILY</span>
+            <span id="dailyBadge" class="mode-desc mono">DAY #1</span>
           </button>
         </div>
 
-        <!-- Primary Action -->
+        <!-- Primary Action Row -->
         <div class="title-cta-row">
           <button id="btnPlay" class="primary-btn" type="button">
             <span>PLAY</span>
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
               <polygon points="6 4 20 12 6 20 6 4"></polygon>
             </svg>
           </button>
+          <button id="btnTitleArmory" class="secondary-icon-btn" type="button" title="Armory, Contracts & Top Scores" aria-label="Open armory, contracts, and records">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+            </svg>
+          </button>
+          <button id="btnTitleSettings" class="secondary-icon-btn" type="button" title="Settings" aria-label="Open settings">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+          </button>
           <button id="btnTitleMute" class="secondary-icon-btn" type="button" title="Toggle Audio (M)" aria-label="Toggle audio">
-            <svg id="titleSoundOn" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg id="titleSoundOn" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
               <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
               <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
             </svg>
-            <svg id="titleSoundOff" class="hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg id="titleSoundOff" class="hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
               <line x1="23" y1="9" x2="17" y2="15"></line>
               <line x1="17" y1="9" x2="23" y2="15"></line>
@@ -155,7 +186,7 @@
           </button>
         </div>
 
-        <!-- Blade Palette Selector -->
+        <!-- Quick Blade Palette Selector -->
         <div class="palette-bar">
           <span class="palette-label mono">BLADE</span>
           <div id="paletteSwatches" class="palette-swatches" role="group" aria-label="Blade color theme"></div>
@@ -164,7 +195,7 @@
         <!-- Persistent Stats Strip -->
         <div class="stats-strip">
           <div class="strip-item">
-            <span class="strip-label">BEST</span>
+            <span id="titleBestLabel" class="strip-label">BEST</span>
             <span id="titleBest" class="strip-value mono">0</span>
           </div>
           <div class="strip-divider"></div>
@@ -174,27 +205,87 @@
           </div>
           <div class="strip-divider"></div>
           <div class="strip-item">
-            <span class="strip-label">MAX CHAIN</span>
-            <span id="titleMaxCombo" class="strip-value mono">x1</span>
+            <span class="strip-label">SHARDS</span>
+            <span id="titleShards" class="strip-value mono shard-accent">0</span>
           </div>
           <div class="strip-divider"></div>
           <div class="strip-item">
-            <span class="strip-label">BEST SLICE</span>
-            <span id="titleBestSlice" class="strip-value mono">0</span>
+            <span class="strip-label">STREAK</span>
+            <span id="titleStreak" class="strip-value mono">0D</span>
           </div>
         </div>
 
         <!-- Ultra-concise visual legend -->
         <div class="micro-legend">
           <span class="legend-item"><i class="dot dot-cyan"></i>Aim &amp; Slice</span>
-          <span class="legend-item"><i class="dot dot-gold"></i>Parry Orbs</span>
-          <span class="legend-item"><i class="dot dot-amber"></i>Counter Chargers</span>
+          <span class="legend-item"><i class="dot dot-gold"></i>Parry / Prism</span>
+          <span class="legend-item"><i class="dot dot-coral"></i>Detonate Cells</span>
           <span class="legend-item"><i class="dot dot-ice"></i>Flank Shields</span>
         </div>
       </div>
+      <a class="privacy-link mono" href="privacy.html">PRIVACY POLICY</a>
     </section>
 
-    <!-- Upgrade Draft Overlay (Arcade wave clear) -->
+    <!-- Armory / Contracts / Leaderboard Modal -->
+    <section id="armoryScreen" class="overlay modal-overlay hidden" aria-modal="true" role="dialog" aria-labelledby="armoryTitle">
+      <div class="modal-card armory-card">
+        <div class="armory-top">
+          <div>
+            <span class="modal-kicker mono">LOADOUT &amp; RECORDS</span>
+            <h2 id="armoryTitle" class="modal-title sm">ARMORY</h2>
+          </div>
+          <div class="armory-wallet mono">
+            <span id="armoryShards">0</span> ◆
+          </div>
+        </div>
+
+        <div class="armory-tabs" role="tablist" aria-label="Armory sections">
+          <button id="armoryTabBlades" class="armory-tab active" type="button" role="tab" aria-selected="true">BLADES &amp; TRAILS</button>
+          <button id="armoryTabMissions" class="armory-tab" type="button" role="tab" aria-selected="false">CONTRACTS</button>
+          <button id="armoryTabRecords" class="armory-tab" type="button" role="tab" aria-selected="false">TOP 5</button>
+        </div>
+
+        <div id="armoryPanelBlades" class="armory-panel"></div>
+        <div id="armoryPanelMissions" class="armory-panel hidden"></div>
+        <div id="armoryPanelRecords" class="armory-panel hidden"></div>
+
+        <button id="btnArmoryClose" class="ghost-btn full" type="button">CLOSE</button>
+      </div>
+    </section>
+
+    <!-- Settings Modal -->
+    <section id="settingsScreen" class="overlay modal-overlay hidden" aria-modal="true" role="dialog" aria-labelledby="settingsTitle">
+      <div class="modal-card settings-card">
+        <span class="modal-kicker mono">ACCESSIBILITY &amp; FEEL</span>
+        <h2 id="settingsTitle" class="modal-title sm">SETTINGS</h2>
+        <div class="settings-list">
+          <label class="setting-row">
+            <div>
+              <strong>Reduced Screen Shake</strong>
+              <span>Dampens camera impacts &amp; grid ripples</span>
+            </div>
+            <input id="toggleShake" type="checkbox" class="toggle-input" />
+          </label>
+          <label class="setting-row">
+            <div>
+              <strong>Low Flash Mode</strong>
+              <span>Disables red damage flash &amp; chromatic pulses</span>
+            </div>
+            <input id="toggleFlash" type="checkbox" class="toggle-input" />
+          </label>
+          <label class="setting-row">
+            <div>
+              <strong>Show Aim Hints</strong>
+              <span>Display the first-dash guide line on wave 1</span>
+            </div>
+            <input id="toggleHints" type="checkbox" class="toggle-input" checked />
+          </label>
+        </div>
+        <button id="btnSettingsClose" class="primary-btn full" type="button">DONE</button>
+      </div>
+    </section>
+
+    <!-- Upgrade Draft Overlay (Arcade / Daily wave clear) -->
     <section id="upgradeScreen" class="overlay upgrade-overlay hidden" aria-modal="true" role="dialog" aria-labelledby="upgradeTitle">
       <div class="upgrade-shell">
         <div class="upgrade-header">
@@ -203,6 +294,10 @@
           <p class="upgrade-sub">Press <span class="kbd">1</span> <span class="kbd">2</span> <span class="kbd">3</span> or click a module to evolve your blade</p>
         </div>
         <div id="upgradeCards" class="upgrade-cards"></div>
+        <div class="upgrade-footer">
+          <button id="btnRerollFree" class="ghost-btn compact-btn" type="button">REROLL (1) · R</button>
+          <button id="btnRerollAd" class="reward-btn compact-btn hidden" type="button">REROLL (AD)</button>
+        </div>
       </div>
     </section>
 
@@ -213,6 +308,7 @@
         <h2 id="pauseTitle" class="modal-title">PAUSED</h2>
         <div class="modal-actions">
           <button id="btnResume" class="primary-btn full" type="button">RESUME</button>
+          <button id="btnPauseSettings" class="ghost-btn full" type="button">SETTINGS</button>
           <button id="btnPauseRestart" class="ghost-btn full" type="button">RESTART <span class="kbd">R</span></button>
           <button id="btnPauseMenu" class="ghost-btn full" type="button">MAIN MENU</button>
         </div>
@@ -227,8 +323,15 @@
         <h2 id="gameOverTitle" class="modal-title">SHATTERED</h2>
         <div class="final-score-wrap">
           <span id="finalScore" class="final-score mono">0</span>
-          <span id="finalRank" class="final-rank mono">RANK · DRIFTER</span>
+          <div class="final-meta-row mono">
+            <span id="finalRank" class="final-rank">RANK · DRIFTER</span>
+            <span class="meta-dot">·</span>
+            <span id="finalShards" class="final-shards">+0 ◆</span>
+          </div>
+          <p id="nearMissText" class="near-miss-text hidden"></p>
         </div>
+
+        <div id="missionAlerts" class="mission-alerts hidden"></div>
 
         <div class="summary-grid">
           <div class="summary-cell">
@@ -252,8 +355,18 @@
             <span id="sumBanks" class="summary-value mono">0</span>
           </div>
           <div class="summary-cell">
-            <span class="summary-label">BEST</span>
-            <span id="sumBest" class="summary-value mono">0</span>
+            <span class="summary-label">GRAZES</span>
+            <span id="sumGrazes" class="summary-value mono">0</span>
+          </div>
+        </div>
+
+        <div id="nextUnlockWrap" class="next-unlock-wrap hidden">
+          <div class="next-unlock-head mono">
+            <span id="nextUnlockLabel">NEXT BLADE</span>
+            <span id="nextUnlockValue">0 / 5,000</span>
+          </div>
+          <div class="next-unlock-track">
+            <div id="nextUnlockFill" class="next-unlock-fill"></div>
           </div>
         </div>
 
@@ -262,20 +375,34 @@
           <strong id="unlockName">SOLAR FLARE</strong>
         </div>
 
+        <!-- Optional rewarded ad CTAs (hidden cleanly when unconfigured) -->
+        <div class="reward-row">
+          <button id="btnReviveAd" class="reward-btn flex-1 hidden" type="button">REVIVE +2 SHIELDS (AD)</button>
+          <button id="btnDoubleShardsAd" class="reward-btn flex-1 hidden" type="button">2× SHARDS</button>
+        </div>
+
         <div class="modal-actions row">
           <button id="btnRetry" class="primary-btn flex-1" type="button">
             <span>RUN AGAIN</span>
             <span class="btn-key mono">SPACE</span>
           </button>
+          <span class="copy">
+            <button id="btnShare" class="ghost-btn copy-button" type="button" command="--copy" commandfor="sharePayload" aria-label="Copy score card to share">
+              <span class="icon-copy-label">SHARE</span>
+            </button>
+            <span class="tip" role="status"></span>
+          </span>
           <button id="btnMenu" class="ghost-btn" type="button">MENU</button>
         </div>
+        <pre id="sharePayload" class="sr-only" aria-hidden="true"></pre>
       </div>
     </section>
   </div>
 
-  <!-- Classic script load order for zero-CORS double-click support -->
+  <!-- Classic script load order for zero-CORS double-click & portal deployment -->
   <script src="js/config.js"></script>
   <script src="js/storage.js"></script>
+  <script src="js/ads.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/engine.js"></script>
 </body>
