@@ -1755,11 +1755,15 @@
       let x = this.worldW * 0.5;
       let y = this.worldH * 0.5;
       const margin = WALL_PAD + 48;
-      // Keep spawns a fair distance from player
-      for (let attempt = 0; attempt < 18; attempt++) {
+      // Keep spawns a fair distance from player and outside Crystal Bumpers
+      for (let attempt = 0; attempt < 24; attempt++) {
         x = this._rand(margin, this.worldW - margin);
         y = this._rand(margin, this.worldH - margin);
-        if (distSq(x, y, this.player.x, this.player.y) > 170 * 170) break;
+        if (distSq(x, y, this.player.x, this.player.y) <= 170 * 170) continue;
+        const hitsBumper = this.bumpers.some(
+          (b) => distSq(x, y, b.x, b.y) < (b.r + 40) * (b.r + 40)
+        );
+        if (!hitsBumper) break;
       }
       this._queueSpawn(type, x, y, type === 'boss' ? 1.1 : 0.8);
     }
