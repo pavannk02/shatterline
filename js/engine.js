@@ -10,11 +10,17 @@
     OVERCLOCK_CACHE,
     PALETTES,
     TRAILS,
+    FRAMES,
+    SYNERGIES,
+    SECTORS,
     getRank,
     getNextRank,
     getComboTier,
     getPalette,
     getTrail,
+    getFrame,
+    getSectorForWave,
+    getSectorForFrenzy,
     getDailyDateKey,
     getDailyNumber,
     createSeededRng,
@@ -81,6 +87,11 @@
       this.sound = new SoundEngine(this.save.muted);
       this.palette = getPalette(this.save.paletteId);
       this.trail = getTrail(this.save.trailId);
+      this.frame = getFrame(this.save.frameId);
+      this.trialFrameId = null;
+      this.bumpers = [];
+      this.currentSector = SECTORS[0];
+      this.activeSynergies = new Set();
       this.mode = ['arcade', 'frenzy', 'daily'].includes(this.save.mode) ? this.save.mode : 'arcade';
       this.prefersReducedMotion = Boolean(
         window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -202,7 +213,11 @@
         btnDoubleShardsAd: document.getElementById('btnDoubleShardsAd'),
         btnRetry: document.getElementById('btnRetry'),
         btnShare: document.getElementById('btnShare'),
+        btnShareCard: document.getElementById('btnShareCard'),
         sharePayload: document.getElementById('sharePayload'),
+        gameOverSynergies: document.getElementById('gameOverSynergies'),
+        titleFrameLabel: document.getElementById('titleFrameLabel'),
+        hudSectorLabel: document.getElementById('hudSectorLabel'),
         btnMenu: document.getElementById('btnMenu'),
       };
 
@@ -464,9 +479,11 @@
       this.el.btnRerollFree?.addEventListener('click', () => this._rerollUpgrades(false));
       this.el.btnRerollAd?.addEventListener('click', () => this._rerollUpgrades(true));
 
-      // Game Over Rewarded Offers
+      // Game Over Rewarded Offers & PNG Card
       this.el.btnReviveAd?.addEventListener('click', () => this._attemptReviveAd());
       this.el.btnDoubleShardsAd?.addEventListener('click', () => this._attemptDoubleShardsAd());
+      this.el.btnShareCard?.addEventListener('click', () => this._downloadScoreCardPng());
+      this.el.titleFrameLabel?.addEventListener('click', () => this.openArmory('blades'));
 
       // Armory & Settings
       this.el.armoryTabBlades?.addEventListener('click', () => this._switchArmoryTab('blades'));
@@ -533,6 +550,7 @@
       }
 
       this._initGrid();
+      this._layoutBumpers();
     }
 
     _initGrid() {
@@ -739,6 +757,21 @@
       Storage.save(this.save);
     }
 
+    _applyFrame(id, persist = true) {
+      const f = getFrame(id);
+      this.frame = f;
+      if (persist) {
+        this.trialFrameId = null;
+        this.save.frameId = f.id;
+        Storage.save(this.save);
+      }
+      this._updateTitleUI();
+    }
+
+    _getActiveFrame() {
+      return getFrame(this.trialFrameId || this.save.frameId || 'vanguard');
+    }
+
     _renderPaletteSwatches() {
       const unlocked = new Set(Storage.getUnlockedPaletteIds(this.save));
       this.el.paletteSwatches.innerHTML = '';
@@ -782,6 +815,10 @@
       }
       if (this.el.titleBestLabel) {
         this.el.titleBestLabel.textContent = this.mode === 'daily' ? 'TODAY BEST' : 'BEST';
+      }
+      if (this.el.titleFrameLabel) {
+        const af = this._getActiveFrame();
+        this.el.titleFrameLabel.textContent = this.trialFrameId ? `${af.name} (TRIAL)` : af.name;
       }
       this.el.titleBest.textContent = (best || 0).toLocaleString();
       this.el.titleRank.textContent = getRank(this.save.bestScore || 0);
@@ -831,9 +868,38 @@
     }
 
     _renderArmoryBlades() {
+      const unlockedFrames = new Set(this.save.unlockedFrames || ['vanguard']);
       const unlockedPalettes = new Set(Storage.getUnlockedPaletteIds(this.save));
       const unlockedTrails = new Set(this.save.unlockedTrails || ['plasma']);
+      const activeFrameId = this._getActiveFrame().id;
       const shards = this.save.shards || 0;
+      const adReady = Boolean(this.ads && this.ads.isRewardedAvailable());
+
+      const frameCards = FRAMES.map((f) => {
+        const owned = unlockedFrames.has(f.id);
+        const equipped = f.id === activeFrameId;
+        const canBuy = !owned && shards >= f.shardCost;
+        const trialBtn =
+          !owned && adReady
+            ? `<button type="button" class="armory-action-btn trial-btn" data-kind="frame-trial" data-id="${f.id}">▶ TRY 1</button>`
+            : '';
+        return `
+          <div class="armory-item ${equipped ? 'equipped' : ''}">
+            <div class="armory-frame-badge mono" style="border-color: ${f.accent}; color: ${f.accent}">${f.tag.slice(0, 3)}</div>
+            <div class="armory-info">
+              <strong class="mono">${f.name} · <em style="color:${f.accent};font-style:normal">${f.tag}</em></strong>
+              <span>${f.desc}</span>
+            </div>
+            <div class="armory-btn-group">
+              ${trialBtn}
+              <button type="button" class="armory-action-btn ${equipped ? 'is-equipped' : canBuy ? 'can-buy' : ''}"
+                data-kind="frame" data-id="${f.id}" ${!owned && !canBuy ? 'disabled' : ''}>
+                ${equipped ? (this.trialFrameId === f.id ? 'TRIAL' : 'ACTIVE') : owned ? 'EQUIP' : `${f.shardCost} ◆`}
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
 
       const paletteCards = PALETTES.map((p) => {
         const owned = unlockedPalettes.has(p.id);
@@ -874,6 +940,8 @@
       }).join('');
 
       this.el.armoryPanelBlades.innerHTML = `
+        <div class="armory-section-label mono">KINETIC FRAMES (PLAYSTYLE)</div>
+        <div class="armory-list">${frameCards}</div>
         <div class="armory-section-label mono">BLADE PALETTES</div>
         <div class="armory-list">${paletteCards}</div>
         <div class="armory-section-label mono">DASH TRAILS</div>
@@ -881,11 +949,26 @@
       `;
 
       this.el.armoryPanelBlades.querySelectorAll('.armory-action-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', async () => {
           this.sound.unlock();
           const kind = btn.getAttribute('data-kind');
           const id = btn.getAttribute('data-id');
-          if (kind === 'palette') {
+          if (kind === 'frame-trial') {
+            if (!this.ads || !this.ads.isRewardedAvailable()) return;
+            const ok = await this.ads.showRewarded(`1-RUN TRIAL: ${getFrame(id).name}`);
+            if (!ok) return;
+            this.trialFrameId = id;
+            this.sound.playSynergy();
+            this._updateTitleUI();
+          } else if (kind === 'frame') {
+            if (!unlockedFrames.has(id)) {
+              if (!Storage.unlockFrameWithShards(this.save, id)) return;
+              this.sound.playMissionComplete();
+            } else {
+              this.sound.playPickup(6);
+            }
+            this._applyFrame(id, true);
+          } else if (kind === 'palette') {
             if (!unlockedPalettes.has(id)) {
               if (!Storage.unlockPaletteWithShards(this.save, id)) return;
               this.sound.playMissionComplete();
@@ -910,6 +993,7 @@
 
     _renderArmoryMissions() {
       const missions = Storage.getActiveMissions(this.save);
+      const discovered = new Set(this.save.discoveredSynergies || []);
       const html = missions
         .map(
           (m) => `
@@ -922,10 +1006,29 @@
           </div>`
         )
         .join('');
+
+      const synHtml = SYNERGIES.map((s) => {
+        const found = discovered.has(s.id);
+        const reqNames = s.requires
+          .map((id) => UPGRADES.find((u) => u.id === id)?.short || id.toUpperCase())
+          .join(' + ');
+        return `
+          <div class="mission-row ${found ? 'syn-found' : ''}">
+            <div class="mission-copy">
+              <strong style="${found ? `color:${s.color}` : ''}">${found ? s.name : 'UNDISCOVERED EVOLUTION'}</strong>
+              <span class="mono">${found ? s.desc : `Combine: ${reqNames}`}</span>
+            </div>
+            <span class="mission-reward mono">${found ? 'EVOLVED' : '+40 ◆'}</span>
+          </div>
+        `;
+      }).join('');
+
       this.el.armoryPanelMissions.innerHTML = `
         <div class="armory-section-label mono">ACTIVE CONTRACTS · ${this.save.missionsCleared || 0} CLEARED</div>
         <div class="armory-list">${html}</div>
-        <p class="armory-footnote">Complete contracts during any run to earn Plasma Shards and unlock new blades &amp; trails. Fresh contracts cycle automatically.</p>
+        <div class="armory-section-label mono">SYNERGY CODEX · ${discovered.size} / ${SYNERGIES.length}</div>
+        <div class="armory-list">${synHtml}</div>
+        <p class="armory-footnote">Pair two matching augments in Arcade or Daily to trigger an Apex Synergy evolution and earn bonus Plasma Shards.</p>
       `;
     }
 
@@ -1030,12 +1133,67 @@
       this.lightnings = [];
       this.callouts = [];
       this.scars = [];
+      this.bumpers = [];
       this.wallGlow = { top: 0, bottom: 0, left: 0, right: 0 };
+    }
+
+    _layoutBumpers() {
+      const sector = this.currentSector || SECTORS[0];
+      const specs = sector.bumpers || [];
+      this.bumpers = specs.map((b, i) => ({
+        id: `b_${i}`,
+        rx: b.rx,
+        ry: b.ry,
+        x: this.worldW * b.rx,
+        y: this.worldH * b.ry,
+        r: b.r,
+        glow: this.bumpers[i]?.glow || 0,
+        pulse: this.bumpers[i]?.pulse || 0,
+      }));
+    }
+
+    _setSector(sector, announce = true) {
+      if (!sector || sector.id === this.currentSector?.id) return;
+      this.currentSector = sector;
+      this._layoutBumpers();
+      // Gently push player & enemies out of newly materialized bumpers
+      for (const b of this.bumpers) {
+        this._spawnShockwave(b.x, b.y, b.r * 2.8, COLORS.bumper, 0.55);
+        this._applyGridImpulse(b.x, b.y, 160, 260);
+      }
+      this._resolveBumperPush(this.player, PLAYER_RADIUS + 10);
+      for (const e of this.enemies) {
+        this._resolveBumperPush(e, e.radius + 8);
+      }
+      if (this.el.hudSectorLabel) {
+        this.el.hudSectorLabel.textContent = sector.name;
+      }
+      if (announce && this.state === 'playing' && sector.bumpers.length > 0) {
+        this.sound.playBumper(2);
+        this._spawnCallout(this.worldW * 0.5, this.worldH * 0.16, `SECTOR · ${sector.name}`, COLORS.bumper, 1.2);
+      }
+    }
+
+    _resolveBumperPush(ent, radius) {
+      if (!ent || !this.bumpers.length) return;
+      for (const b of this.bumpers) {
+        const dx = ent.x - b.x;
+        const dy = ent.y - b.y;
+        const minD = b.r + radius;
+        const dSq = dx * dx + dy * dy;
+        if (dSq < minD * minD) {
+          const d = Math.sqrt(dSq) || 1;
+          ent.x = clamp(b.x + (dx / d) * (minD + 1), WALL_PAD, this.worldW - WALL_PAD);
+          ent.y = clamp(b.y + (dy / d) * (minD + 1), WALL_PAD, this.worldH - WALL_PAD);
+        }
+      }
     }
 
     _initAttractMode() {
       this._rng = Math.random;
       this._clearEntities();
+      this.currentSector = SECTORS[1];
+      this._layoutBumpers();
       this.player = this._createPlayer();
       this.mods = this._createMods();
       this.run = this._createRunStats();
@@ -1079,7 +1237,21 @@
 
       this.mods = this._createMods();
       this.upgradeStacks = {};
+      this.activeSynergies = new Set();
       this.player = this._createPlayer();
+
+      // Apply active Kinetic Frame (or consume 1-run rewarded trial frame!)
+      const activeFrame = this._getActiveFrame();
+      this.frame = activeFrame;
+      this.trialFrameId = null;
+      this.player.maxHp = activeFrame.hp;
+      this.player.hp = activeFrame.hp;
+      activeFrame.apply(this.mods, this.player);
+
+      this.currentSector = SECTORS[0];
+      this._layoutBumpers();
+      if (this.el.hudSectorLabel) this.el.hudSectorLabel.textContent = this.currentSector.name;
+
       this.run = this._createRunStats();
       this.hitstop = 0;
       this.timeScale = 1;
@@ -1336,6 +1508,22 @@
         this.el.unlockToast.classList.add('hidden');
       }
 
+      // Show evolved Synergies on Game Over card
+      if (this.el.gameOverSynergies) {
+        if (this.activeSynergies.size > 0) {
+          this.el.gameOverSynergies.innerHTML = Array.from(this.activeSynergies)
+            .map((id) => {
+              const s = SYNERGIES.find((x) => x.id === id);
+              if (!s) return '';
+              return `<span class="syn-badge mono" style="border-color:${s.color};color:${s.color}">${s.name}</span>`;
+            })
+            .join('');
+          this.el.gameOverSynergies.classList.remove('hidden');
+        } else {
+          this.el.gameOverSynergies.classList.add('hidden');
+        }
+      }
+
       // Prepare shareable score text for the Copy/Share button
       if (this.el.sharePayload) {
         const modeLabel =
@@ -1344,31 +1532,148 @@
             : this.mode === 'daily'
               ? `DAILY #${getDailyNumber()}`
               : `WAVE ${this.run.wave}`;
+        const synText = this.activeSynergies.size
+          ? ` | Synergies: ${Array.from(this.activeSynergies).map((id) => SYNERGIES.find((s) => s.id === id)?.name || id).join(', ')}`
+          : '';
         this.el.sharePayload.textContent =
-          `SHATTER//LINE [${modeLabel}]\n` +
+          `SHATTER//LINE [${modeLabel} · ${this.frame?.name || 'VANGUARD'}]\n` +
           `Score: ${summary.score.toLocaleString()} (${getRank(summary.score)})\n` +
-          `Chain: x${this.run.maxCombo} | Best Slice: ${this.run.bestSlice} | Banks: ${this.run.banks} | Parries: ${this.run.parries}\n` +
+          `Chain: x${this.run.maxCombo} | Best Slice: ${this.run.bestSlice} | Banks: ${this.run.banks} | Parries: ${this.run.parries}${synText}\n` +
           `Can you beat my chain?`;
       }
 
       // Show opt-in rewarded ad buttons ONLY when a real ad provider (or ?ads=demo) is active
+      // Always include the standard video play icon (▶) per Poki guidelines
       const adReady = Boolean(this.ads && this.ads.isRewardedAvailable());
       if (this.el.btnReviveAd) {
         const showRevive = adReady && !this.run.reviveUsed && summary.score >= 300;
         this.el.btnReviveAd.classList.toggle('hidden', !showRevive);
         this.el.btnReviveAd.textContent =
           this.mode === 'frenzy'
-            ? `+12s RUSH (${this.ads?.getProviderLabel() || 'AD'})`
-            : `REVIVE +2 SHIELDS (${this.ads?.getProviderLabel() || 'AD'})`;
+            ? `▶ +12s RUSH`
+            : `▶ REVIVE +2 SHIELDS`;
       }
       if (this.el.btnDoubleShardsAd) {
         const showDouble = adReady && !this._doubleShardsClaimed && result.totalShardsEarned > 0;
         this.el.btnDoubleShardsAd.classList.toggle('hidden', !showDouble);
-        this.el.btnDoubleShardsAd.textContent = `2× SHARDS (+${result.totalShardsEarned} ◆)`;
+        this.el.btnDoubleShardsAd.textContent = `▶ 2× SHARDS (+${result.totalShardsEarned} ◆)`;
       }
 
       this.el.gameOverScreen.classList.remove('hidden');
       this.el.btnRetry?.focus();
+    }
+
+    _downloadScoreCardPng() {
+      const s = this._lastRunSummary;
+      if (!s) return;
+      const c = document.createElement('canvas');
+      c.width = 1200;
+      c.height = 630;
+      const g = c.getContext('2d');
+
+      // Deep obsidian architectural backdrop
+      const bg = g.createRadialGradient(600, 300, 80, 600, 315, 720);
+      bg.addColorStop(0, '#121d36');
+      bg.addColorStop(0.65, '#070b15');
+      bg.addColorStop(1, '#04060b');
+      g.fillStyle = bg;
+      g.fillRect(0, 0, 1200, 630);
+
+      // Subtle grid lines
+      g.strokeStyle = `rgba(${this.palette.accentRgb}, 0.08)`;
+      g.lineWidth = 1;
+      for (let x = 0; x <= 1200; x += 60) {
+        g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 630); g.stroke();
+      }
+      for (let y = 0; y <= 630; y += 60) {
+        g.beginPath(); g.moveTo(0, y); g.lineTo(1200, y); g.stroke();
+      }
+
+      // Dramatic slash beam across background
+      g.save();
+      g.strokeStyle = this.palette.accent;
+      g.globalAlpha = 0.25;
+      g.lineWidth = 28;
+      g.beginPath(); g.moveTo(90, 560); g.lineTo(1080, 90); g.stroke();
+      g.strokeStyle = '#ffffff';
+      g.globalAlpha = 0.7;
+      g.lineWidth = 4;
+      g.beginPath(); g.moveTo(90, 560); g.lineTo(1080, 90); g.stroke();
+      g.restore();
+
+      // Frame border & corner ticks
+      g.strokeStyle = `rgba(${this.palette.accentRgb}, 0.35)`;
+      g.lineWidth = 3;
+      g.strokeRect(36, 36, 1128, 558);
+
+      // Header text
+      g.fillStyle = this.palette.accent;
+      g.font = '800 22px "JetBrains Mono", monospace';
+      const modeTag =
+        s.mode === 'frenzy'
+          ? 'FRENZY 60'
+          : s.mode === 'daily'
+            ? `DAILY #${getDailyNumber()}`
+            : `ARCADE · WAVE ${String(s.wave).padStart(2, '0')}`;
+      g.fillText(`SHATTER//LINE  ·  ${modeTag}  ·  ${this.frame?.name || 'VANGUARD'}`, 82, 108);
+
+      // Big hero score
+      g.fillStyle = '#f8fafc';
+      g.font = '800 124px "Space Grotesk", sans-serif';
+      g.fillText(s.score.toLocaleString(), 78, 260);
+
+      g.fillStyle = this.palette.secondary;
+      g.font = '800 28px "JetBrains Mono", monospace';
+      g.fillText(`RANK · ${getRank(s.score)}`, 82, 314);
+
+      // Stats row
+      const items = [
+        ['MAX CHAIN', `x${s.maxCombo}`],
+        ['BEST SLICE', String(s.bestSlice)],
+        ['BANK HITS', String(s.banks)],
+        ['PARRIES', String(s.parries)],
+        ['GRAZES', String(s.grazes || 0)],
+      ];
+      items.forEach(([label, val], i) => {
+        const bx = 82 + i * 212;
+        g.fillStyle = 'rgba(15, 23, 42, 0.72)';
+        g.fillRect(bx, 368, 192, 106);
+        g.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+        g.lineWidth = 2;
+        g.strokeRect(bx, 368, 192, 106);
+        g.fillStyle = '#94a3b8';
+        g.font = '700 15px "JetBrains Mono", monospace';
+        g.fillText(label, bx + 20, 404);
+        g.fillStyle = '#ffffff';
+        g.font = '800 38px "JetBrains Mono", monospace';
+        g.fillText(val, bx + 20, 452);
+      });
+
+      // Evolved Synergies line
+      g.fillStyle = '#cbd5e1';
+      g.font = '700 18px "JetBrains Mono", monospace';
+      const synNames = Array.from(this.activeSynergies)
+        .map((id) => SYNERGIES.find((sy) => sy.id === id)?.name || id)
+        .join('  ·  ');
+      g.fillText(synNames ? `SYNERGIES: ${synNames}` : 'CAN YOU BEAT MY CHAIN?', 82, 534);
+
+      g.fillStyle = this.palette.accent;
+      g.textAlign = 'right';
+      g.fillText(this.currentSector?.name || 'OBSIDIAN CORE', 1118, 534);
+
+      // Trigger PNG download
+      try {
+        const url = c.toDataURL('image/png');
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `shatterline-${s.score}.png`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        this.sound.playPickup(7);
+      } catch (_) {
+        // Ignore download blocks safely
+      }
     }
 
     /* ---------------- WAVES & UPGRADES ---------------- */
@@ -1381,6 +1686,9 @@
       this.run.waveGraceTimer = 1.6;
       this.run.bossActive = false;
 
+      // Evolve arena sector bumpers smoothly by wave
+      this._setSector(getSectorForWave(waveNum), waveNum > 1);
+
       const isBossWave = waveNum % 5 === 0;
       if (isBossWave) {
         const bossIdx = Math.floor((waveNum / 5 - 1) % BOSS_NAMES.length);
@@ -1388,7 +1696,7 @@
         this.run.waveQuota = 1;
         this.run.waveSpawned = 1;
         this.run.bossActive = true;
-        this._queueSpawn('boss', this.worldW * 0.5, this.worldH * 0.32, 1.0);
+        this._queueSpawn('boss', this.worldW * 0.5, this.worldH * 0.28, 1.0);
         if (this.el.hudBossName) this.el.hudBossName.textContent = bossName;
         this._showBanner(`WAVE ${String(waveNum).padStart(2, '0')}`, bossName);
         this.sound.playNova();
@@ -1402,14 +1710,25 @@
             : `WAVE ${String(waveNum).padStart(2, '0')}`,
           title
         );
-        // Immediate opening cluster for instant action
-        const opener = Math.min(4, this.run.waveQuota);
-        for (let i = 0; i < opener; i++) {
-          this._spawnForWave();
-        }
-        // Drop a bonus Volatile Cell right into Wave 2+ clusters
-        if (waveNum >= 2) {
-          this._queueRandomEnemy('volatile');
+
+        // Action-movie choreographed Wave 1 opening line + Volatile Cell so dash #1 pops!
+        if (waveNum === 1 && this.mode === 'arcade') {
+          const cx = this.player.x;
+          const cy = this.player.y;
+          const dirX = 1;
+          this._queueSpawn('drifter', clamp(cx + dirX * 155, 80, this.worldW - 80), cy, 0.35);
+          this._queueSpawn('drifter', clamp(cx + dirX * 265, 80, this.worldW - 80), clamp(cy - 30, 80, this.worldH - 80), 0.42);
+          this._queueSpawn('drifter', clamp(cx + dirX * 265, 80, this.worldW - 80), clamp(cy + 36, 80, this.worldH - 80), 0.48);
+          this._queueSpawn('volatile', clamp(cx + dirX * 215, 80, this.worldW - 80), cy + 6, 0.4);
+          this.run.waveSpawned = 3;
+        } else {
+          const opener = Math.min(4, this.run.waveQuota);
+          for (let i = 0; i < opener; i++) {
+            this._spawnForWave();
+          }
+          if (waveNum >= 2) {
+            this._queueRandomEnemy('volatile');
+          }
         }
       }
       this._syncHUD(true);
@@ -1556,6 +1875,38 @@
       return choices;
     }
 
+    _getSynergyHint(upgradeId) {
+      for (const s of SYNERGIES) {
+        if (this.activeSynergies.has(s.id)) continue;
+        if (s.requires.includes(upgradeId)) {
+          const other = s.requires.find((id) => id !== upgradeId);
+          if ((this.upgradeStacks[other] || 0) > 0) return s;
+        }
+      }
+      return null;
+    }
+
+    _checkSynergies() {
+      for (const s of SYNERGIES) {
+        if (this.activeSynergies.has(s.id)) continue;
+        const ready = s.requires.every((id) => (this.upgradeStacks[id] || 0) > 0);
+        if (ready) {
+          this.activeSynergies.add(s.id);
+          const firstTime = Storage.markSynergyDiscovered(this.save, s.id);
+          if (firstTime) {
+            Storage.addBonusShards(this.save, 40);
+          }
+          this.sound.playSynergy();
+          this._showBanner(
+            firstTime ? 'CODEX EVOLUTION · +40 ◆' : 'SYNERGY EVOLVED',
+            s.name
+          );
+          this._spawnShockwave(this.player.x, this.player.y, 260, s.color, 0.72);
+          this.ads?.notifyHappyTime();
+        }
+      }
+    }
+
     _renderUpgradeDraft() {
       this.el.upgradeWaveTag.textContent = `WAVE ${String(this.run.wave).padStart(2, '0')} CLEARED`;
       this.el.upgradeCards.innerHTML = '';
@@ -1565,9 +1916,13 @@
         const stackLabel = u.repeatable
           ? `REPEATABLE · +${stack}`
           : `LVL ${stack} -> ${Math.min(u.maxStack, stack + 1)} / ${u.maxStack}`;
+        const syn = this._getSynergyHint(u.id);
+        const synBadge = syn
+          ? `<div class="card-syn-badge mono" style="color:${syn.color};border-color:${syn.color}">EVOLVES -> ${syn.name}</div>`
+          : '';
         const card = document.createElement('button');
         card.type = 'button';
-        card.className = `upgrade-card card-rarity-${u.rarity}`;
+        card.className = `upgrade-card card-rarity-${u.rarity}${syn ? ' has-synergy' : ''}`;
         card.innerHTML = `
           <div class="card-top-row">
             <div class="card-icon">${u.icon}</div>
@@ -1578,6 +1933,7 @@
           </div>
           <div class="card-title">${u.name}</div>
           <div class="card-desc">${u.desc}</div>
+          ${synBadge}
           <div class="card-stack">${stackLabel}</div>
         `;
         card.addEventListener('click', () => this._pickUpgrade(u));
@@ -1593,7 +1949,7 @@
         const showAdReroll =
           this.run.freeRerolls <= 0 && Boolean(this.ads && this.ads.isRewardedAvailable());
         this.el.btnRerollAd.classList.toggle('hidden', !showAdReroll);
-        this.el.btnRerollAd.textContent = `REROLL (${this.ads?.getProviderLabel() || 'AD'})`;
+        this.el.btnRerollAd.textContent = `▶ REROLL`;
       }
     }
 
@@ -1636,8 +1992,9 @@
       this.el.upgradeScreen.classList.add('hidden');
       this.state = 'playing';
       this.ads?.notifyGameplayStart();
-      this._renderActiveUpgrades();
       this._beginWave(this.run.wave + 1);
+      this._checkSynergies();
+      this._renderActiveUpgrades();
       this._spawnCallout(this.player.x, this.player.y - 34, `${u.name.toUpperCase()}!`, this.palette.accent, 1.15);
       this._spawnShockwave(this.player.x, this.player.y, 170, this.palette.accent, 0.45);
       this.lastTime = performance.now();
@@ -1646,6 +2003,16 @@
     _renderActiveUpgrades() {
       const container = this.el.activeUpgrades;
       container.innerHTML = '';
+      this.activeSynergies.forEach((synId) => {
+        const s = SYNERGIES.find((x) => x.id === synId);
+        if (!s) return;
+        const chip = document.createElement('span');
+        chip.className = 'upg-chip syn-chip';
+        chip.style.borderColor = s.color;
+        chip.style.color = s.color;
+        chip.textContent = `★ ${s.name}`;
+        container.appendChild(chip);
+      });
       Object.entries(this.upgradeStacks).forEach(([id, count]) => {
         const u = id === OVERCLOCK_CACHE.id ? OVERCLOCK_CACHE : UPGRADES.find((x) => x.id === id);
         if (!u) return;
@@ -1659,6 +2026,7 @@
     /* ---------------- DASH RAYCAST & COMBAT ---------------- */
 
     // Single source of truth for BOTH predicted aim laser AND executed dash path
+    // Includes exact wall reflections AND Crystal Bumper circle reflections!
     _computeDashPath(sx, sy, dx, dy, maxDist, maxBounces) {
       const len = Math.hypot(dx, dy);
       let vx = len > 1e-4 ? dx / len : Math.cos(this.player.angle);
@@ -1677,20 +2045,49 @@
       for (let b = 0; b <= maxBounces && remaining > 4; b++) {
         let bestT = remaining;
         let hitWall = null;
+        let hitBumper = null;
+        let hitNx = 0;
+        let hitNy = 0;
 
+        // 1. Outer arena walls
         if (vx < -1e-5) {
           const t = (minX - cx) / vx;
-          if (t >= 0 && t < bestT) { bestT = t; hitWall = 'left'; }
+          if (t >= 0 && t < bestT) { bestT = t; hitWall = 'left'; hitBumper = null; }
         } else if (vx > 1e-5) {
           const t = (maxX - cx) / vx;
-          if (t >= 0 && t < bestT) { bestT = t; hitWall = 'right'; }
+          if (t >= 0 && t < bestT) { bestT = t; hitWall = 'right'; hitBumper = null; }
         }
         if (vy < -1e-5) {
           const t = (minY - cy) / vy;
-          if (t >= 0 && t < bestT) { bestT = t; hitWall = 'top'; }
+          if (t >= 0 && t < bestT) { bestT = t; hitWall = 'top'; hitBumper = null; }
         } else if (vy > 1e-5) {
           const t = (maxY - cy) / vy;
-          if (t >= 0 && t < bestT) { bestT = t; hitWall = 'bottom'; }
+          if (t >= 0 && t < bestT) { bestT = t; hitWall = 'bottom'; hitBumper = null; }
+        }
+
+        // 2. Interior Crystal Bumpers (ray-circle intersection)
+        if (this.bumpers && this.bumpers.length) {
+          for (const bmp of this.bumpers) {
+            const hitR = bmp.r + PLAYER_RADIUS * 0.45;
+            const ocx = bmp.x - cx;
+            const ocy = bmp.y - cy;
+            const proj = ocx * vx + ocy * vy;
+            if (proj <= 0) continue;
+            const perpSq = ocx * ocx + ocy * ocy - proj * proj;
+            if (perpSq >= hitR * hitR) continue;
+            const thc = Math.sqrt(hitR * hitR - perpSq);
+            const tCircle = proj - thc;
+            if (tCircle >= 1.0 && tCircle < bestT) {
+              bestT = tCircle;
+              hitWall = null;
+              hitBumper = bmp;
+              const ix = cx + vx * tCircle;
+              const iy = cy + vy * tCircle;
+              const nd = Math.hypot(ix - bmp.x, iy - bmp.y) || 1;
+              hitNx = (ix - bmp.x) / nd;
+              hitNy = (iy - bmp.y) / nd;
+            }
+          }
         }
 
         const nx = cx + vx * bestT;
@@ -1705,12 +2102,23 @@
           len: Math.max(0.001, bestT),
           bounce: b,
           hitWall,
+          hitBumper,
         });
 
         remaining -= bestT;
-        if (!hitWall || remaining <= 4) break;
+        if ((!hitWall && !hitBumper) || remaining <= 4) break;
 
-        if (hitWall === 'left' || hitWall === 'right') {
+        if (hitBumper) {
+          const dot = vx * hitNx + vy * hitNy;
+          vx = vx - 2 * dot * hitNx;
+          vy = vy - 2 * dot * hitNy;
+          const vLen = Math.hypot(vx, vy) || 1;
+          vx /= vLen;
+          vy /= vLen;
+          const exitR = hitBumper.r + PLAYER_RADIUS * 0.45 + 1.5;
+          cx = clamp(hitBumper.x + hitNx * exitR, minX + 0.5, maxX - 0.5);
+          cy = clamp(hitBumper.y + hitNy * exitR, minY + 0.5, maxY - 0.5);
+        } else if (hitWall === 'left' || hitWall === 'right') {
           vx = -vx;
           cx = hitWall === 'left' ? minX + 0.5 : maxX - 0.5;
           cy = clamp(ny, minY + 0.5, maxY - 0.5);
@@ -1826,6 +2234,11 @@
           this.run.comboTimer = this.mods.comboDuration;
           this._spawnCallout(p.x, p.y - 68, 'REAPER +20% NOVA', COLORS.emerald, 0.95);
         }
+        // Phantom Reaper synergy: 3+ slice grants 1.6s invulnerability!
+        if (this.activeSynergies.has('phantom_reaper') && p.dashTotalHits >= 3) {
+          p.invuln = Math.max(p.invuln, 1.6);
+          this._spawnCallout(p.x, p.y - 92, 'PHASE SHIELD!', COLORS.emerald, 1.15);
+        }
       }
 
       if (p.dashTotalHits > this.run.bestSlice) {
@@ -1847,6 +2260,10 @@
             e.vx += (dx / d) * pull * 3;
             e.vy += (dy / d) * pull * 3;
           }
+        }
+        // Gravity Prism synergy: spawn 3 golden homing seekers on landing!
+        if (this.activeSynergies.has('gravity_prism')) {
+          this._spawnSeekers(p.x, p.y, 3);
         }
       }
     }
@@ -1899,6 +2316,12 @@
         (e) => distSq(e.x, e.y, this.player.x, this.player.y) <= (r + e.radius) * (r + e.radius)
       );
       victims.forEach((e) => this._damageEnemy(e, 4, 1, false, 'nova'));
+
+      if (this.activeSynergies.has('solar_overload')) {
+        this._spawnShockwave(this.player.x, this.player.y, r * 1.25, COLORS.prism, 0.62);
+        this._incrementCombo(10);
+        this._spawnCallout(this.player.x, this.player.y - 76, 'SOLAR OVERLOAD! +10', COLORS.prism, 1.25);
+      }
     }
 
     _processDashCollisions(seg, xA, yA, xB, yB, isEcho = false) {
@@ -2180,6 +2603,11 @@
         if (Math.random() < this.mods.bankBlastChance) {
           this._detonateVolatile(e.x, e.y, 110, true);
         }
+      }
+
+      // Echo Nova synergy: ghost echo kills detonate into mini-blasts!
+      if (inPlay && source === 'echo' && this.activeSynergies.has('echo_nova') && e.type !== 'volatile') {
+        this._detonateVolatile(e.x, e.y, 95, true);
       }
 
       // Splitter bursts into 2 fast small Shards (pure multikill bait!)
@@ -2588,6 +3016,7 @@
           return;
         }
         const elapsedFrenzy = 60 - this.run.frenzyTime;
+        this._setSector(getSectorForFrenzy(elapsedFrenzy), true);
         const targetCap = Math.min(20, 7 + Math.floor(elapsedFrenzy / 6));
         this.run.frenzySpawnTimer -= dt;
         if (this.run.frenzySpawnTimer <= 0 && this.enemies.length + this.spawns.length < targetCap) {
@@ -2627,7 +3056,7 @@
 
       if (p.dashing) {
         // Blistering dash speed stays crisp even coming out of slow-mo!
-        const dashSpeed = 1950 * this.mods.dashSpeedMul;
+        const dashSpeed = BASE_DASH_SPEED * this.mods.dashSpeedMul;
         let moveLeft = dashSpeed * realDt;
 
         while (moveLeft > 0 && p.dashing) {
@@ -2656,10 +3085,32 @@
             );
             this._applyGridImpulse((prevX + p.x) * 0.5, (prevY + p.y) * 0.5, 95, 75);
 
-            // Wall bounce effect!
-            if (seg.hitWall && p.dashSegIdx < p.dashSegments.length - 1) {
+            // Crystal Bumper or Wall bounce effect!
+            if (seg.hitBumper && p.dashSegIdx < p.dashSegments.length - 1) {
+              const bmp = seg.hitBumper;
+              bmp.glow = 1.0;
+              bmp.pulse = 0.28;
+              if (this.state === 'playing') {
+                this.sound.playBumper(seg.bounce + 1);
+                p.nova = Math.min(100, p.nova + 6 * this.mods.novaGainMul);
+                p.focus = Math.min(1, p.focus + 0.18);
+                this._awardBonusScore(75);
+                this.run.banks += 1;
+                if (this.activeSynergies.has('thunder_bank')) {
+                  this._triggerArcLightning(p.x, p.y, 2, 230);
+                }
+              }
+              this._spawnBurst(p.x, p.y, COLORS.bumper, 14, 260, 0.34);
+              this._spawnShockwave(p.x, p.y, 68, COLORS.bumper, 0.3);
+              this._applyGridImpulse(bmp.x, bmp.y, 175, 290);
+            } else if (seg.hitWall && p.dashSegIdx < p.dashSegments.length - 1) {
               this.wallGlow[seg.hitWall] = 1.0;
-              if (this.state === 'playing') this.sound.playBank(seg.bounce + 1);
+              if (this.state === 'playing') {
+                this.sound.playBank(seg.bounce + 1);
+                if (this.activeSynergies.has('thunder_bank')) {
+                  this._triggerArcLightning(p.x, p.y, 2, 230);
+                }
+              }
               this._spawnBurst(p.x, p.y, this.palette.secondary, 10, 220, 0.28);
               this._spawnShockwave(p.x, p.y, 44, this.palette.secondary, 0.24);
             }
@@ -2713,6 +3164,7 @@
         const moveDt = aiming ? realDt * 0.45 : dt;
         p.x = clamp(p.x + p.vx * moveDt, WALL_PAD, this.worldW - WALL_PAD);
         p.y = clamp(p.y + p.vy * moveDt, WALL_PAD, this.worldH - WALL_PAD);
+        this._resolveBumperPush(p, PLAYER_RADIUS + 2);
 
         if (this.state === 'playing' && this.pointer.active) {
           const dx = this.pointer.worldX - p.x;
@@ -2936,6 +3388,31 @@
         e.x = clamp(e.x + e.vx * dt, WALL_PAD + e.radius * 0.6, this.worldW - WALL_PAD - e.radius * 0.6);
         e.y = clamp(e.y + e.vy * dt, WALL_PAD + e.radius * 0.6, this.worldH - WALL_PAD - e.radius * 0.6);
 
+        if (this.bumpers.length) {
+          if (e.type === 'prism') {
+            for (const b of this.bumpers) {
+              const bdx = e.x - b.x;
+              const bdy = e.y - b.y;
+              const minD = b.r + e.radius + 2;
+              const dSq = bdx * bdx + bdy * bdy;
+              if (dSq < minD * minD) {
+                const d = Math.sqrt(dSq) || 1;
+                const bnx = bdx / d;
+                const bny = bdy / d;
+                e.x = clamp(b.x + bnx * (minD + 1), WALL_PAD, this.worldW - WALL_PAD);
+                e.y = clamp(b.y + bny * (minD + 1), WALL_PAD, this.worldH - WALL_PAD);
+                const dot = e.vx * bnx + e.vy * bny;
+                if (dot < 0) {
+                  e.vx -= 2 * dot * bnx;
+                  e.vy -= 2 * dot * bny;
+                }
+              }
+            }
+          } else {
+            this._resolveBumperPush(e, e.radius + 2);
+          }
+        }
+
         // Player contact damage (Volatile Cells & Golden Prisms are safe to touch!)
         if (this.state === 'playing' && !p.dashing && p.invuln <= 0 && e.type !== 'volatile' && e.type !== 'prism') {
           const hitR = e.radius + PLAYER_RADIUS - 4;
@@ -3109,6 +3586,12 @@
       for (let i = this.scars.length - 1; i >= 0; i--) {
         this.scars[i].life -= realDt * 0.72;
         if (this.scars[i].life <= 0) this.scars.splice(i, 1);
+      }
+
+      for (let i = 0; i < this.bumpers.length; i++) {
+        const b = this.bumpers[i];
+        b.glow = Math.max(0, (b.glow || 0) - realDt * 2.8);
+        b.pulse = Math.max(0, (b.pulse || 0) - realDt * 1.4);
       }
     }
 
@@ -3303,6 +3786,7 @@
       this._renderRibbons(ctx);
       this._renderLightnings(ctx);
       this._renderShockwaves(ctx);
+      this._renderBumpers(ctx);
 
       // Zero-text diegetic onboarding hint for brand-new players
       if (
@@ -3350,6 +3834,78 @@
         ctx.strokeRect(ar.x + 3, ar.y, ar.w - 6, ar.h);
       }
 
+      ctx.restore();
+    }
+
+    _renderBumpers(ctx) {
+      if (!this.bumpers.length) return;
+      ctx.save();
+      for (const b of this.bumpers) {
+        const scale = 1 + b.pulse;
+        const glow = clamp(b.glow || 0, 0, 1);
+        const breath = 0.5 + 0.5 * Math.sin(this.elapsed * 2.8 + b.rx * 6);
+        const r = b.r;
+
+        ctx.save();
+        ctx.translate(b.x, b.y);
+        ctx.scale(scale, scale);
+
+        // Soft ambient ring halo
+        const halo = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, r * 1.9);
+        halo.addColorStop(0, `rgba(56, 189, 248, ${0.24 + glow * 0.35 + breath * 0.08})`);
+        halo.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.9, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Outer reflective bumper rim
+        ctx.fillStyle = glow > 0.15 ? 'rgba(224, 242, 254, 0.25)' : 'rgba(10, 22, 42, 0.88)';
+        ctx.strokeStyle = glow > 0.2 ? '#f0f9ff' : COLORS.bumper;
+        ctx.lineWidth = 2.8 + glow * 2.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Subtle hexagonal inner frame
+        ctx.strokeStyle = `rgba(186, 230, 253, ${0.35 + glow * 0.55})`;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2 + this.elapsed * 0.25;
+          const hx = Math.cos(a) * (r * 0.72);
+          const hy = Math.sin(a) * (r * 0.72);
+          if (i === 0) ctx.moveTo(hx, hy);
+          else ctx.lineTo(hx, hy);
+        }
+        ctx.closePath();
+        ctx.stroke();
+
+        // Inner rotating prism diamond
+        ctx.save();
+        ctx.rotate(-this.elapsed * 0.55 + b.ry * 4);
+        const dr = r * 0.36;
+        ctx.fillStyle = glow > 0.15 ? '#ffffff' : `rgba(56, 189, 248, ${0.55 + breath * 0.25})`;
+        ctx.beginPath();
+        ctx.moveTo(0, -dr);
+        ctx.lineTo(dr * 0.8, 0);
+        ctx.lineTo(0, dr);
+        ctx.lineTo(-dr * 0.8, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        // Bright flash overlay on ricochet impact
+        if (glow > 0.02) {
+          ctx.fillStyle = `rgba(224, 242, 254, ${glow * 0.52})`;
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.restore();
+      }
       ctx.restore();
     }
 
@@ -3567,6 +4123,17 @@
           ctx.beginPath();
           ctx.arc(seg.x2, seg.y2, 8, 0, Math.PI * 2);
           ctx.stroke();
+        } else if (seg.hitBumper && idx < segs.length - 1) {
+          ctx.globalAlpha = 0.98;
+          ctx.strokeStyle = COLORS.bumper;
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.arc(seg.x2, seg.y2, 11 + Math.sin(this.elapsed * 18) * 1.5, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = '#e0f2fe';
+          ctx.beginPath();
+          ctx.arc(seg.x2, seg.y2, 3.2, 0, Math.PI * 2);
+          ctx.fill();
         }
       });
 

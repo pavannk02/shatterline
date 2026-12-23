@@ -57,6 +57,7 @@
             <div id="hudWaveProgress" class="wave-progress-fill"></div>
           </div>
         </div>
+        <span id="hudSectorLabel" class="sector-label mono">OBSIDIAN CORE</span>
         <div id="hudBossBarWrap" class="boss-bar-wrap hidden">
           <div class="boss-meta">
             <span id="hudBossName" class="boss-name">PRISM WARDEN</span>
@@ -134,7 +135,7 @@
           SHATTER<span class="title-slash">//</span>LINE
         </h1>
         <p class="title-tagline">
-          Hold to bend time. Release to slice through everything. Bank off walls, parry orbs, chase the chain.
+          Hold to bend time. Release to slice, bank off walls &amp; crystal bumpers, and evolve synergies.
         </p>
 
         <!-- 3-Way Mode Selector -->
@@ -186,10 +187,12 @@
           </button>
         </div>
 
-        <!-- Quick Blade Palette Selector -->
+        <!-- Quick Blade Palette & Active Kinetic Frame Selector -->
         <div class="palette-bar">
           <span class="palette-label mono">BLADE</span>
           <div id="paletteSwatches" class="palette-swatches" role="group" aria-label="Blade color theme"></div>
+          <span class="sep">·</span>
+          <button id="titleFrameLabel" class="title-frame-chip mono" type="button" title="Change Kinetic Frame in Armory">VANGUARD</button>
         </div>
 
         <!-- Persistent Stats Strip -->
@@ -219,8 +222,8 @@
         <div class="micro-legend">
           <span class="legend-item"><i class="dot dot-cyan"></i>Aim &amp; Slice</span>
           <span class="legend-item"><i class="dot dot-gold"></i>Parry / Prism</span>
-          <span class="legend-item"><i class="dot dot-coral"></i>Detonate Cells</span>
-          <span class="legend-item"><i class="dot dot-ice"></i>Flank Shields</span>
+          <span class="legend-item"><i class="dot dot-coral"></i>Detonate</span>
+          <span class="legend-item"><i class="dot dot-bumper"></i>Bank Bumpers</span>
         </div>
       </div>
       <a class="privacy-link mono" href="privacy.html">PRIVACY POLICY</a>
@@ -332,6 +335,7 @@
         </div>
 
         <div id="missionAlerts" class="mission-alerts hidden"></div>
+        <div id="gameOverSynergies" class="gameover-synergies hidden"></div>
 
         <div class="summary-grid">
           <div class="summary-cell">
@@ -392,6 +396,7 @@
             </button>
             <span class="tip" role="status"></span>
           </span>
+          <button id="btnShareCard" class="ghost-btn" type="button" title="Download 1200x630 score card PNG" aria-label="Download PNG score card">CARD</button>
           <button id="btnMenu" class="ghost-btn" type="button">MENU</button>
         </div>
         <pre id="sharePayload" class="sr-only" aria-hidden="true"></pre>

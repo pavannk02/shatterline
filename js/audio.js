@@ -642,6 +642,48 @@
         osc.stop(t + 0.4);
       });
     }
+
+    playBumper(bounceIndex = 1) {
+      if (!this._ready()) return;
+      const now = this.ctx.currentTime;
+      const mult = 1 + Math.min(4, Math.max(0, bounceIndex - 1)) * 0.18;
+      // Glassy pinball bumper ping (fundamental + harmonic overtone)
+      [1174.66 * mult, 2349.32 * mult].forEach((freq, i) => {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = i === 0 ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(freq, now);
+        osc.frequency.exponentialRampToValueAtTime(freq * 1.04, now + 0.04);
+        g.gain.setValueAtTime(i === 0 ? 0.16 : 0.08, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + (i === 0 ? 0.26 : 0.16));
+        osc.connect(g);
+        g.connect(this.filter);
+        osc.start(now);
+        osc.stop(now + 0.28);
+      });
+    }
+
+    playSynergy() {
+      if (!this._ready()) return;
+      const now = this.ctx.currentTime;
+      [392.0, 587.33, 783.99, 1174.66, 1567.98].forEach((f, i) => {
+        const t = now + i * 0.055;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = i < 2 ? 'sawtooth' : 'triangle';
+        const lp = this.ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = 2600;
+        osc.frequency.setValueAtTime(f, t);
+        g.gain.setValueAtTime(0.11, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.65);
+        osc.connect(lp);
+        lp.connect(g);
+        g.connect(this.compressor);
+        osc.start(t);
+        osc.stop(t + 0.68);
+      });
+    }
   }
 
   global.SLSound = SoundEngine;

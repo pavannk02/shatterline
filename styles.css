@@ -2018,3 +2018,211 @@ input:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+/* ---------------- V3: FRAMES, SYNERGIES, SECTORS & PORTAL POLISH ---------------- */
+.sector-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: rgba(125, 211, 252, 0.88);
+  text-shadow: 0 0 12px rgba(56, 189, 248, 0.4);
+  margin-top: -2px;
+}
+
+.title-frame-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(var(--accent-rgb), 0.42);
+  background: rgba(var(--accent-rgb), 0.1);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  transition: transform 130ms ease, background-color 140ms ease, border-color 140ms ease;
+}
+
+.title-frame-chip:hover {
+  background: rgba(var(--accent-rgb), 0.2);
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.palette-bar {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.dot-coral {
+  background: #ff6b4a;
+  box-shadow: 0 0 8px #ff6b4a;
+}
+
+.dot-bumper {
+  background: #38bdf8;
+  box-shadow: 0 0 8px #38bdf8;
+  border-radius: 50%;
+}
+
+.armory-frame-badge {
+  width: 44px;
+  height: 36px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  border: 1.5px solid var(--accent);
+  background: rgba(5, 10, 20, 0.72);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.armory-btn-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.trial-btn {
+  border-color: rgba(52, 211, 153, 0.65) !important;
+  background: rgba(52, 211, 153, 0.14) !important;
+  color: #ecfdf5 !important;
+}
+
+.trial-btn:hover:not(:disabled) {
+  background: rgba(52, 211, 153, 0.26) !important;
+  box-shadow: 0 0 14px rgba(52, 211, 153, 0.28);
+}
+
+.syn-found {
+  border-color: rgba(255, 209, 102, 0.48) !important;
+  background: rgba(255, 209, 102, 0.08) !important;
+}
+
+.card-syn-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-secondary);
+  background: rgba(5, 10, 20, 0.65);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.upgrade-card.has-synergy {
+  border-color: rgba(255, 209, 102, 0.62);
+  box-shadow: 0 0 28px rgba(255, 209, 102, 0.18);
+}
+
+.syn-chip {
+  background: rgba(255, 209, 102, 0.12) !important;
+  font-weight: 800;
+}
+
+.gameover-synergies {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.syn-badge {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-secondary);
+  background: rgba(5, 10, 20, 0.72);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+
+/* CrazyGames & portal minimum iframe legibility (800×450 and compact heights) */
+@media (max-height: 540px) {
+  .title-card {
+    gap: 9px;
+    padding: 14px 20px;
+    max-height: 92dvh;
+    overflow-y: auto;
+  }
+
+  .privacy-link {
+    bottom: 4px;
+    right: 10px;
+    font-size: 9.5px;
+    padding: 2px 6px;
+  }
+
+  .game-title {
+    font-size: clamp(30px, 6vw, 44px);
+  }
+
+  .title-tagline {
+    font-size: 12px;
+    line-height: 1.35;
+  }
+
+  .primary-btn,
+  .ghost-btn,
+  .secondary-icon-btn {
+    height: 42px;
+  }
+
+  .stats-strip {
+    padding: 8px 12px;
+  }
+
+  .micro-legend {
+    font-size: 11px;
+    gap: 10px;
+  }
+
+  .hud-label {
+    font-size: 11px;
+  }
+
+  .mode-btn {
+    padding: 7px 8px;
+  }
+
+  .upgrade-shell {
+    gap: 14px;
+  }
+
+  .upgrade-card {
+    padding: 14px 14px 12px;
+    gap: 8px;
+  }
+
+  .card-desc {
+    font-size: 11.5px;
+    line-height: 1.35;
+  }
+
+  .modal-card {
+    padding: 18px 20px;
+    gap: 10px;
+  }
+
+  .final-score {
+    font-size: 38px;
+  }
+}
+
+@media (max-width: 840px) {
+  .hud-label,
+  .strip-label,
+  .summary-label,
+  .card-rarity,
+  .mode-desc {
+    font-size: 11px;
+  }
+}
+

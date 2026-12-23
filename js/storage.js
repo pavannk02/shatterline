@@ -20,8 +20,11 @@
     lastDailyDate: '',
     paletteId: 'cyan',
     trailId: 'plasma',
+    frameId: 'vanguard',
     purchasedPalettes: ['cyan'],
     unlockedTrails: ['plasma'],
+    unlockedFrames: ['vanguard'],
+    discoveredSynergies: [],
     activeMissionIds: [],
     missionSeedIdx: 0,
     missionsCleared: 0,
@@ -62,6 +65,8 @@
       settings: { ...DEFAULT_SAVE.settings },
       purchasedPalettes: ['cyan'],
       unlockedTrails: ['plasma'],
+      unlockedFrames: ['vanguard'],
+      discoveredSynergies: [],
       activeMissionIds: [],
     };
     try {
@@ -86,6 +91,12 @@
           unlockedTrails: Array.isArray(parsed?.unlockedTrails)
             ? parsed.unlockedTrails
             : ['plasma'],
+          unlockedFrames: Array.isArray(parsed?.unlockedFrames)
+            ? parsed.unlockedFrames
+            : ['vanguard'],
+          discoveredSynergies: Array.isArray(parsed?.discoveredSynergies)
+            ? parsed.discoveredSynergies
+            : [],
           activeMissionIds: Array.isArray(parsed?.activeMissionIds)
             ? parsed.activeMissionIds
             : [],
@@ -304,6 +315,26 @@
     };
   }
 
+  function unlockFrameWithShards(currentSave, frameId) {
+    const frame = global.SLConfig.getFrame(frameId);
+    if (!frame || frame.id !== frameId) return false;
+    if (!Array.isArray(currentSave.unlockedFrames)) currentSave.unlockedFrames = ['vanguard'];
+    if (currentSave.unlockedFrames.includes(frameId)) return true;
+    if ((currentSave.shards || 0) < frame.shardCost) return false;
+    currentSave.shards -= frame.shardCost;
+    currentSave.unlockedFrames.push(frameId);
+    save(currentSave);
+    return true;
+  }
+
+  function markSynergyDiscovered(currentSave, synergyId) {
+    if (!Array.isArray(currentSave.discoveredSynergies)) currentSave.discoveredSynergies = [];
+    if (currentSave.discoveredSynergies.includes(synergyId)) return false;
+    currentSave.discoveredSynergies.push(synergyId);
+    save(currentSave);
+    return true;
+  }
+
   function addBonusShards(currentSave, amount) {
     if (!amount || amount <= 0) return;
     currentSave.shards = (currentSave.shards || 0) + Math.floor(amount);
@@ -318,6 +349,8 @@
     getActiveMissions,
     unlockPaletteWithShards,
     unlockTrailWithShards,
+    unlockFrameWithShards,
+    markSynergyDiscovered,
     recordRun,
     addBonusShards,
   };

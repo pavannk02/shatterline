@@ -386,6 +386,146 @@
     { id: 'm_combo_25', label: 'Enter OVERDRIVE (x25 chain)', stat: 'maxCombo', target: 25, reward: 110, singleRun: true },
   ];
 
+  // Playable Kinetic Frames (balanced starter playstyles for huge replay value)
+  const FRAMES = [
+    {
+      id: 'vanguard',
+      name: 'VANGUARD',
+      tag: 'BALANCED',
+      desc: '3 Shields · Standard reach · Clean 1-bounce precision.',
+      shardCost: 0,
+      accent: '#22d3ee',
+      hp: 3,
+      apply: () => {},
+    },
+    {
+      id: 'ricochet',
+      name: 'PINBALL',
+      tag: 'TRICKSHOT',
+      desc: '3 Shields · Starts with +1 bounce & +35% bank bonus.',
+      shardCost: 140,
+      accent: '#ffd166',
+      hp: 3,
+      apply: (mods) => {
+        mods.bounces += 1;
+        mods.bankBonus += 0.35;
+        mods.dashLength = 395;
+      },
+    },
+    {
+      id: 'phantom',
+      name: 'PHANTOM',
+      tag: 'GLASS BLADE',
+      desc: '2 Shields · Starts with Twin Echo ghost blade & +16% speed.',
+      shardCost: 220,
+      accent: '#34d399',
+      hp: 2,
+      apply: (mods) => {
+        mods.echoes += 1;
+        mods.dashSpeedMul *= 1.16;
+      },
+    },
+    {
+      id: 'solaris',
+      name: 'SOLARIS',
+      tag: 'DEMOLITION',
+      desc: '3 Shields · Starts with Blast Resonance & +25% Nova charge.',
+      shardCost: 280,
+      accent: '#ff6b4a',
+      hp: 3,
+      apply: (mods) => {
+        mods.blastRadiusMul += 0.25;
+        mods.bankBlastChance += 0.28;
+        mods.novaGainMul *= 1.25;
+      },
+    },
+  ];
+
+  // Game-breaking Synergy Evolutions discovered by combining two upgrades in a run
+  const SYNERGIES = [
+    {
+      id: 'thunder_bank',
+      name: 'THUNDER BANK',
+      requires: ['ricochet', 'arc'],
+      color: '#67e8f9',
+      desc: 'Every wall or bumper bounce zaps the 2 nearest foes with chain lightning.',
+    },
+    {
+      id: 'echo_nova',
+      name: 'ECHO NOVA',
+      requires: ['echo', 'volatile'],
+      color: '#ff6b4a',
+      desc: 'Twin Echo ghost blades trigger mini-explosions on every slice.',
+    },
+    {
+      id: 'gravity_prism',
+      name: 'GRAVITY PRISM',
+      requires: ['singularity', 'prism'],
+      color: '#ffe066',
+      desc: 'Ending a dash pulls foes in and launches 3 golden homing seekers.',
+    },
+    {
+      id: 'phantom_reaper',
+      name: 'PHASE REAPER',
+      requires: ['chrono', 'reaper'],
+      color: '#34d399',
+      desc: 'Any 3+ slice grants a 1.6s Phase Shield of full invulnerability.',
+    },
+    {
+      id: 'solar_overload',
+      name: 'SOLAR OVERLOAD',
+      requires: ['overdrive', 'nova'],
+      color: '#ffd166',
+      desc: 'Supernova fires a twin gold shockwave and surges +10 combo instantly.',
+    },
+  ];
+
+  // Dynamic Arena Sectors with reflective Crystal Bumpers (normalized rx/ry coords)
+  const SECTORS = [
+    {
+      id: 'core',
+      name: 'OBSIDIAN CORE',
+      minWave: 1,
+      bumpers: [],
+      bgTint: '#0d1527',
+    },
+    {
+      id: 'pylons',
+      name: 'TWIN PYLONS',
+      minWave: 3,
+      bumpers: [
+        { rx: 0.2, ry: 0.5, r: 32 },
+        { rx: 0.8, ry: 0.5, r: 32 },
+      ],
+      bgTint: '#0d1b2d',
+    },
+    {
+      id: 'vault',
+      name: 'PRISM VAULT',
+      minWave: 6,
+      bumpers: [
+        { rx: 0.26, ry: 0.3, r: 26 },
+        { rx: 0.74, ry: 0.3, r: 26 },
+        { rx: 0.26, ry: 0.7, r: 26 },
+        { rx: 0.74, ry: 0.7, r: 26 },
+      ],
+      bgTint: '#111a2e',
+    },
+    {
+      id: 'sanctum',
+      name: 'SOLAR SANCTUM',
+      minWave: 9,
+      bumpers: [
+        { rx: 0.5, ry: 0.5, r: 34 },
+        { rx: 0.22, ry: 0.28, r: 24 },
+        { rx: 0.78, ry: 0.28, r: 24 },
+        { rx: 0.22, ry: 0.72, r: 24 },
+        { rx: 0.78, ry: 0.72, r: 24 },
+      ],
+      bgTint: '#171729',
+    },
+  ];
+
   const COLORS = {
     bg: '#060911',
     drifter: '#ff5470',
@@ -396,6 +536,7 @@
     shielder: '#7dd3fc',
     volatile: '#ff6b4a',
     prism: '#ffe066',
+    bumper: '#38bdf8',
     boss: '#ff4d6d',
     orb: '#ffd166',
     seeker: '#fde047',
@@ -432,6 +573,24 @@
     return TRAILS.find((t) => t.id === id) || TRAILS[0];
   }
 
+  function getFrame(id) {
+    return FRAMES.find((f) => f.id === id) || FRAMES[0];
+  }
+
+  function getSectorForWave(wave) {
+    let sector = SECTORS[0];
+    for (let i = 0; i < SECTORS.length; i++) {
+      if (wave >= SECTORS[i].minWave) sector = SECTORS[i];
+    }
+    return sector;
+  }
+
+  function getSectorForFrenzy(elapsed) {
+    if (elapsed >= 35) return SECTORS[2];
+    if (elapsed >= 15) return SECTORS[1];
+    return SECTORS[0];
+  }
+
   function getDailyDateKey(dateObj = new Date()) {
     const y = dateObj.getUTCFullYear();
     const m = String(dateObj.getUTCMonth() + 1).padStart(2, '0');
@@ -464,6 +623,9 @@
   global.SLConfig = {
     PALETTES,
     TRAILS,
+    FRAMES,
+    SYNERGIES,
+    SECTORS,
     COMBO_TIERS,
     RANKS,
     WAVE_TITLES,
@@ -477,6 +639,9 @@
     getComboTier,
     getPalette,
     getTrail,
+    getFrame,
+    getSectorForWave,
+    getSectorForFrenzy,
     getDailyDateKey,
     getDailyNumber,
     createSeededRng,
