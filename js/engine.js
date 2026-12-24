@@ -31,6 +31,8 @@
 
   const PLAYER_RADIUS = 13;
   const WALL_PAD = 18;
+  const DAILY_WORLD_W = 960;
+  const DAILY_WORLD_H = 640;
   const FEVER_COMBO = 10;
   const DASH_COOLDOWN_BASE = 0.2;
   const FOCUS_REGEN_RATE = 0.78;
@@ -105,7 +107,9 @@
           })
         : null;
 
-      // Seeded RNG used only in Daily mode (falls back to Math.random otherwise)
+      // Seeded RNG streams used in Daily mode (fall back to Math.random otherwise)
+      this._spawnRng = Math.random;
+      this._upgradeRng = Math.random;
       this._rng = Math.random;
 
       // Bind DOM elements
@@ -238,6 +242,7 @@
       this._lastRunSummary = null;
       this._lastRunShardsEarned = 0;
       this._doubleShardsClaimed = false;
+      this._preEndGameSave = null;
       this.lastTime = 0;
       this.elapsed = 0;
       this.hitstop = 0;
@@ -408,6 +413,7 @@
         blasts: 0,
         prisms: 0,
         freeRerolls: 1,
+        draftRollIdx: 0,
         reviveUsed: false,
         hasDashedOnce: false,
         passedBest: false,
@@ -528,21 +534,39 @@
       this.canvas.height = Math.floor(this.viewH * this.dpr);
       this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
-      const compact = this.viewW < 640;
-      const topPad = compact ? 64 : 74;
-      const sidePad = compact ? 12 : 24;
-      const bottomPad = compact ? 76 : 62;
+      const isShort = this.viewH < 500;
+      const compact = this.viewW < 640 || isShort;
+      const topPad = isShort ? 50 : compact ? 64 : 74;
+      const sidePad = compact ? 10 : 24;
+      const bottomPad = isShort ? 44 : compact ? 76 : 62;
 
       const aw = Math.max(300, this.viewW - sidePad * 2);
-      const ah = Math.max(260, this.viewH - topPad - bottomPad);
-      this.arenaRect = { x: sidePad, y: topPad, w: aw, h: ah };
+      const ah = Math.max(220, this.viewH - topPad - bottomPad);
+      const prevW = this.worldW || aw;
+      const prevH = this.worldH || ah;
 
-      // Keep simulation density consistent across resolutions
-      this.worldScale = clamp(Math.min(aw / 1080, ah / 620), 0.56, 1.24);
-      const prevW = this.worldW || aw / this.worldScale;
-      const prevH = this.worldH || ah / this.worldScale;
-      this.worldW = aw / this.worldScale;
-      this.worldH = ah / this.worldScale;
+      if (this.mode === 'daily' && this.state !== 'title') {
+        // Fixed logical arena size so Daily Challenge spawns & geometry match across all devices
+        const scale = Math.min(aw / DAILY_WORLD_W, ah / DAILY_WORLD_H);
+        const rw = DAILY_WORLD_W * scale;
+        const rh = DAILY_WORLD_H * scale;
+        this.arenaRect = {
+          x: sidePad + (aw - rw) * 0.5,
+          y: topPad + (ah - rh) * 0.5,
+          w: rw,
+          h: rh,
+        };
+        this.worldScale = scale;
+        this.worldW = DAILY_WORLD_W;
+        this.worldH = DAILY_WORLD_H;
+      } else {
+        this.arenaRect = { x: sidePad, y: topPad, w: aw, h: ah };
+        // Keep simulation density consistent and enemies readable on short landscape phones
+        const minScale = isShort ? 0.72 : 0.56;
+        this.worldScale = clamp(Math.min(aw / 1080, ah / 620), minScale, 1.24);
+        this.worldW = aw / this.worldScale;
+        this.worldH = ah / this.worldScale;
+      }
 
       if (this.player) {
         this.player.x = clamp((this.player.x / prevW) * this.worldW, WALL_PAD, this.worldW - WALL_PAD);
@@ -1190,6 +1214,8 @@
     }
 
     _initAttractMode() {
+      this._spawnRng = Math.random;
+      this._upgradeRng = Math.random;
       this._rng = Math.random;
       this._clearEntities();
       this.currentSector = SECTORS[1];
@@ -1229,11 +1255,21 @@
       this.sound.setSlowMo(0);
       this._clearEntities();
 
-      // Daily Challenge uses deterministic date-seeded RNG
-      this._rng =
-        this.mode === 'daily'
-          ? createSeededRng(`shatterline-${getDailyDateKey()}`)
-          : Math.random;
+      // Switch state & resize FIRST so Daily Challenge locks to the fixed 960x640 world on all devices
+      this.state = 'playing';
+      this._resize();
+
+      // Daily Challenge uses 3 independent date-seeded RNG streams so spawns & drafts never drift
+      if (this.mode === 'daily') {
+        const key = getDailyDateKey();
+        this._spawnRng = createSeededRng(`shatterline-${key}-spawns`);
+        this._upgradeRng = createSeededRng(`shatterline-${key}-upgrades`);
+        this._rng = createSeededRng(`shatterline-${key}-ai`);
+      } else {
+        this._spawnRng = Math.random;
+        this._upgradeRng = Math.random;
+        this._rng = Math.random;
+      }
 
       this.mods = this._createMods();
       this.upgradeStacks = {};
@@ -1261,6 +1297,7 @@
       this.pointer.down = false;
       this.pointer.id = null;
       this.pointer.ignoreRelease = false;
+      this._preEndGameSave = null;
       this._doubleShardsClaimed = false;
       this._lastRunShardsEarned = 0;
 
@@ -1275,7 +1312,6 @@
       this._lastBossShown = false;
       this._lastShardsRendered = -1;
 
-      this.state = 'playing';
       this.el.titleScreen.classList.add('hidden');
       this.el.armoryScreen.classList.add('hidden');
       this.el.settingsScreen.classList.add('hidden');
@@ -1327,6 +1363,7 @@
 
     returnToMenu() {
       this.state = 'title';
+      this._preEndGameSave = null;
       this.sound.setSlowMo(0);
       this.ads?.notifyGameplayStop();
       this.el.hud.classList.add('hidden');
@@ -1338,6 +1375,7 @@
       this.el.gameOverScreen.classList.add('hidden');
       this.el.feverEdge.classList.remove('active', 'overdrive', 'godslayer');
       this.el.titleScreen.classList.remove('hidden');
+      this._resize();
       this._updateTitleUI();
       this._initAttractMode();
     }
@@ -1352,6 +1390,19 @@
     }
 
     _reviveRun() {
+      // Roll back the provisional recordRun() save so ending the run again never double-counts stats/shards/leaderboards
+      if (this._preEndGameSave) {
+        const keepMuted = this.save.muted;
+        this.save = JSON.parse(JSON.stringify(this._preEndGameSave));
+        this.save.muted = keepMuted;
+        Storage.save(this.save);
+        this._preEndGameSave = null;
+        this._lastRunSummary = null;
+        this._lastRunShardsEarned = 0;
+        this._lastShardsRendered = -1;
+        this.ads?.revertRunFinished?.(this.save.totalRuns);
+      }
+
       this.run.reviveUsed = true;
       this.state = 'playing';
       this.el.gameOverScreen.classList.add('hidden');
@@ -1424,8 +1475,13 @@
         prisms: this.run.prisms,
       };
       this._lastRunSummary = summary;
+      // Snapshot before recording so a Revive rolls back the provisional run cleanly (no double-counting!)
+      this._preEndGameSave = JSON.parse(JSON.stringify(this.save));
       const result = Storage.recordRun(this.save, summary);
       this._lastRunShardsEarned = result.totalShardsEarned;
+      if (this._doubleShardsClaimed && result.totalShardsEarned > 0) {
+        Storage.addBonusShards(this.save, result.totalShardsEarned);
+      }
       this.ads?.markRunFinished(this.save.totalRuns);
 
       if (result.isNewBest || result.completedMissions.length > 0) {
@@ -1444,7 +1500,9 @@
             : `ARCADE · WAVE ${String(this.run.wave).padStart(2, '0')}`;
       this.el.finalScore.textContent = summary.score.toLocaleString();
       this.el.finalRank.textContent = `RANK · ${getRank(summary.score)}`;
-      this.el.finalShards.textContent = `+${result.totalShardsEarned} ◆`;
+      this.el.finalShards.textContent = this._doubleShardsClaimed
+        ? `+${result.totalShardsEarned * 2} ◆ (2×)`
+        : `+${result.totalShardsEarned} ◆`;
 
       // "Almost there" replay hook
       if (this.el.nearMissText) {
@@ -1684,6 +1742,7 @@
       this.run.waveSpawned = 0;
       this.run.waveClearDelay = 0;
       this.run.waveGraceTimer = 1.6;
+      this.run.draftRollIdx = 0;
       this.run.bossActive = false;
 
       // Evolve arena sector bumpers smoothly by wave
@@ -1740,7 +1799,7 @@
       if (wave >= 3) pool.push('splitter', 'lancer');
       if (wave >= 4) pool.push('sentinel', 'splitter');
       if (wave >= 6) pool.push('shielder', 'shielder');
-      return pool[Math.floor(this._rng() * pool.length)];
+      return pool[Math.floor(this._spawnRng() * pool.length)];
     }
 
     _spawnForWave() {
@@ -1755,11 +1814,13 @@
       let x = this.worldW * 0.5;
       let y = this.worldH * 0.5;
       const margin = WALL_PAD + 48;
-      // Keep spawns a fair distance from player and outside Crystal Bumpers
+      // In Daily mode, measure clearance against arena center so spawns stay identical for everyone
+      const refX = this.mode === 'daily' ? this.worldW * 0.5 : this.player.x;
+      const refY = this.mode === 'daily' ? this.worldH * 0.5 : this.player.y;
       for (let attempt = 0; attempt < 24; attempt++) {
-        x = this._rand(margin, this.worldW - margin);
-        y = this._rand(margin, this.worldH - margin);
-        if (distSq(x, y, this.player.x, this.player.y) <= 170 * 170) continue;
+        x = margin + this._spawnRng() * (this.worldW - margin * 2);
+        y = margin + this._spawnRng() * (this.worldH - margin * 2);
+        if (distSq(x, y, refX, refY) <= 170 * 170) continue;
         const hitsBumper = this.bumpers.some(
           (b) => distSq(x, y, b.x, b.y) < (b.r + 40) * (b.r + 40)
         );
@@ -1789,8 +1850,8 @@
         y,
         vx: 0,
         vy: 0,
-        angle: this._rand(0, Math.PI * 2),
-        rotSpeed: this._rand(-1.6, 1.6),
+        angle: rand(0, Math.PI * 2),
+        rotSpeed: rand(-1.6, 1.6),
         hp: 1,
         maxHp: 1,
         radius: 17,
@@ -1868,8 +1929,12 @@
       const available = UPGRADES.filter((u) => (this.upgradeStacks[u.id] || 0) < u.maxStack);
       const pool = [...available];
       const choices = [];
+      const rng =
+        this.mode === 'daily'
+          ? createSeededRng(`shatterline-${getDailyDateKey()}-upg-w${this.run.wave}-r${this.run.draftRollIdx || 0}`)
+          : this._upgradeRng;
       while (choices.length < 3 && pool.length > 0) {
-        const idx = Math.floor(this._rng() * pool.length);
+        const idx = Math.floor(rng() * pool.length);
         choices.push(pool.splice(idx, 1)[0]);
       }
       // Graceful fallback when almost every upgrade is maxed out
@@ -1982,6 +2047,7 @@
         if (this.run.freeRerolls <= 0) return;
         this.run.freeRerolls -= 1;
       }
+      this.run.draftRollIdx = (this.run.draftRollIdx || 0) + 1;
       this.pendingChoices = this._rollUpgradeChoices();
       this._renderUpgradeDraft();
       this.sound.playPickup(7);

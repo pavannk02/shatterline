@@ -38,7 +38,14 @@
 
       try {
         const params = new URLSearchParams(global.location.search);
-        if (params.get('ads') === 'demo') return 'demo';
+        const host = global.location?.hostname || '';
+        const proto = global.location?.protocol || '';
+        const isLocal =
+          host === 'localhost' ||
+          host === '127.0.0.1' ||
+          host === '[::1]' ||
+          proto === 'file:';
+        if (isLocal && params.get('ads') === 'demo') return 'demo';
       } catch (_) {
         // ignore URL parsing errors
       }
@@ -118,6 +125,11 @@
 
     markRunFinished(totalRuns) {
       this.runsSinceBoot += 1;
+      this._lastKnownTotalRuns = Math.max(totalRuns || 0, this.runsSinceBoot);
+    }
+
+    revertRunFinished(totalRuns) {
+      this.runsSinceBoot = Math.max(0, this.runsSinceBoot - 1);
       this._lastKnownTotalRuns = Math.max(totalRuns || 0, this.runsSinceBoot);
     }
 

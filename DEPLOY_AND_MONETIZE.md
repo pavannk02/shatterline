@@ -31,7 +31,7 @@ The game includes a clean, policy-safe ad adapter (`js/ads.js`) designed to **pr
 
 ### Test the Ad Flow Locally
 
-Open your game with `?ads=demo` appended to the URL:
+Open your game locally with `?ads=demo` appended to the URL (restricted to `localhost`, `127.0.0.1`, `[::1]`, and `file:` so players on live sites cannot trigger free demo revives):
 
 ```text
 http://localhost:8080/index.html?ads=demo
